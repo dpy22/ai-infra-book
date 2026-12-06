@@ -430,7 +430,7 @@
   margin: 0 auto;
 }
 
-/* Override .vp-doc line-height: 1.9 inside Mermaid foreignObject so boxes never clip */
+/* Override .vp-doc line-height and letter-spacing inside Mermaid so measured boxes never clip */
 .book-mermaid-frame svg,
 .book-mermaid-frame foreignObject,
 .book-mermaid-frame .nodeLabel,
@@ -438,6 +438,11 @@
 .book-mermaid-frame .cluster-label {
   font-size: 13px !important;
   line-height: 1.32 !important;
+  letter-spacing: normal !important;
+}
+
+.book-mermaid-frame foreignObject {
+  overflow: visible;
 }
 
 .book-mermaid-frame p {
