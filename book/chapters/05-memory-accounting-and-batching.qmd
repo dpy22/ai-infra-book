@@ -94,7 +94,7 @@ t_{\mathrm{step}}(B)
 \right) + t_{\mathrm{overhead}}
 $$ {#eq-ch05-step-time}
 
-而系统聚合解码吞吐量（所有并发用户每秒收到的总输出词元数）与批处理综合算术强度分别为：
+有了单步墙钟耗时 $t_{\mathrm{step}}(B)$，系统级吞吐与硬件瓶颈的演化便一目了然：这一步同时推进了 $B$ 位用户各自吐出 $1$ 个新词元，因此全卡每秒交付的聚合输出词元数就等于 $B$ 除以 $t_{\mathrm{step}}(B)$；而将总浮点运算量除以“固定权重 + 线性膨胀的 KV Cache”总访存字节数，即可得到批处理综合算术强度：
 
 $$
 \mathrm{TPS}(B) = \frac{B}{t_{\mathrm{step}}(B)}, \qquad

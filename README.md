@@ -1,6 +1,6 @@
 # 《大模型推理系统：从第一性原理到大规模工程实践》
 
-> 面向零基础自学者与系统工程师的开源教材 —— 从问题与直觉出发，借鉴 *OSTEP* / *CS:APP* / *DDIA* / *The Scaling Book* 叙事风格，以正式出版与 GitHub Pages 在线电子书为双轨目标。
+> 面向零基础自学者与系统工程师的开源教材 —— 唯一作者：**Peiyao Duan**。从问题与直觉出发，借鉴 *OSTEP* / *CS:APP* / *DDIA* / *The Scaling Book* 叙事风格，以正式出版与 GitHub Pages 在线电子书为双轨目标。
 
 - **在线阅读（GitHub Pages）**：<https://dpy22.github.io/ai-infra-book/>
 - **配套实验、仿真脚本与真实 GPU 基准仓库**：<https://github.com/dpy22/inference-lab>
@@ -19,6 +19,34 @@
    确定性约束解码（FSM/XGrammar）、多模态（VLM）与长思维链（CoT）调度、大规模集群 KV-Aware 路由与分级缓存池、全链路 Profiling 与 SLA/Goodput 成本核算、四大工业级推理引擎（vLLM / SGLang / TensorRT-LLM / NVIDIA Dynamo）全景对比。
 5. **附录（A–D）**
    数学符号表与三大贯通标本模型速查、配套实验复现指南、全部 24 章分级习题提示与解答、中英文专业术语索引。
+
+---
+
+## 版权许可（仅限非商业用途）
+
+本项目由唯一作者 **Peiyao Duan** 独立创作与维护（详见 [LICENSE](LICENSE)）：
+
+- **教材正文、SVG 矢量配图与教学资料**：采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)** 许可协议。读者可免费阅读、学习与非商业署名分享；**未经作者书面许可，禁止任何形式的商业使用**（包括但不限于商业出版、付费课程、付费训练营教材或付费知识专栏搬运）。
+- **配套校验脚本与代码**：仅限个人学习、学术研究与非商业教学使用，禁止未授权的商业集成与商业分发。
+
+## 引用说明
+
+如果在学术论文、课程讲义、技术博客或工程文档中引用本书内容，欢迎注明唯一作者 **Peiyao Duan** 与出处（仓库根目录已配置标准 [CITATION.cff](CITATION.cff)，GitHub 页面可直接点击 **Cite this repository**）：
+
+- **GB/T 7714**：`Peiyao Duan. 大模型推理系统：从第一性原理到大规模工程实践 [EB/OL]. (2026). https://dpy22.github.io/ai-infra-book/.`
+- **APA**：`Duan, P. (2026). LLM Inference Systems: From First Principles to Large-Scale Engineering Practice [大模型推理系统：从第一性原理到大规模工程实践]. https://dpy22.github.io/ai-infra-book/`
+- **BibTeX**：
+
+```bibtex
+@book{duan2026llminferencesystems,
+  author    = {Peiyao Duan},
+  title     = {大模型推理系统：从第一性原理到大规模工程实践},
+  publisher = {GitHub Pages (Online Open Textbook)},
+  year      = {2026},
+  url       = {https://dpy22.github.io/ai-infra-book/},
+  note      = {Licensed under CC BY-NC-SA 4.0 (Non-Commercial)}
+}
+```
 
 ---
 

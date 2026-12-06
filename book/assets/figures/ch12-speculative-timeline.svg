@@ -1,82 +1,182 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470" viewBox="0 0 840 470" role="img" aria-label="标准自回归解码与投机采样并行验证时间线对比">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="470" viewBox="0 0 840 470" role="img" aria-label="标准自回归解码与投机采样并行验证时间线对比" shape-rendering="geometricPrecision">
   <title>标准自回归解码与投机采样并行验证时间线对比</title>
   <defs>
     <style>
-      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
-      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
-      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
-      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
-      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
-      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
-      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
     </style>
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
     <pattern id="draftHatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="7" height="7" fill="#ccfbf1"/>
-      <line x1="0" y1="0" x2="0" y2="7" stroke="#0f766e" stroke-width="1.6"/>
+      <rect width="7" height="7" fill="#d6eee9"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="#1d6f63" stroke-width="1.6"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="838" height="468" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <rect x="1" y="1" width="838" height="468" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 830,1.6 Q 838.4,1.6 838.4,10 L 838.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 830,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 838.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
   <text x="30" y="34" class="title">打破自回归串行枷锁：标准逐字解码 vs 投机采样单轮并行验证时间线</text>
   <text x="30" y="54" class="subtitle">[解析估算] 70B 目标（70ms）+ 0.5B 草稿（K=3, 5ms, 调度 2ms），单轮推进 3 词（α=0.75 均值 2.20x）</text>
   <text x="30" y="94" class="label-bold">A. 标准自回归解码：生成 3 个词元必须串行读取 3 遍 70B 权重（合计 210 ms）</text>
   <text x="102" y="134" text-anchor="end" class="label">Target 70B</text>
-  <rect x="112.0" y="110" width="207.0" height="42" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.1"/>
-  <text x="215.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #1 (70ms)</text>
-  <text x="215.5" y="145" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dbeafe">产出词元 x1</text>
-  <rect x="322.0" y="110" width="207.0" height="42" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.1"/>
-  <text x="425.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #2 (70ms)</text>
-  <text x="425.5" y="145" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dbeafe">产出词元 x2</text>
-  <rect x="532.0" y="110" width="207.0" height="42" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.1"/>
-  <text x="635.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #3 (70ms)</text>
-  <text x="635.5" y="145" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dbeafe">产出词元 x3</text>
-  <line x1="112.0" y1="164.0" x2="772.0" y2="164.0" stroke="#64748b" stroke-width="1.2"/>
-  <line x1="112.0" y1="160.0" x2="112.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <rect x="112.0" y="110" width="207.0" height="42" rx="4" fill="url(#ed-bar-navy)" stroke="#181c24" stroke-width="1.1"/>
+  <text x="215.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #1 (70ms)</text>
+  <text x="215.5" y="145" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dde8f5">产出词元 x1</text>
+  <rect x="322.0" y="110" width="207.0" height="42" rx="4" fill="url(#ed-bar-navy)" stroke="#181c24" stroke-width="1.1"/>
+  <text x="425.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #2 (70ms)</text>
+  <text x="425.5" y="145" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dde8f5">产出词元 x2</text>
+  <rect x="532.0" y="110" width="207.0" height="42" rx="4" fill="url(#ed-bar-navy)" stroke="#181c24" stroke-width="1.1"/>
+  <text x="635.5" y="129" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target GEMV #3 (70ms)</text>
+  <text x="635.5" y="145" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#dde8f5">产出词元 x3</text>
+  <line x1="112.0" y1="164.0" x2="772.0" y2="164.0" stroke="#647084" stroke-width="1.2"/>
+  <line x1="112.0" y1="160.0" x2="112.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="112.0" y="182.0" text-anchor="middle" class="tick">0ms</text>
-  <line x1="217.0" y1="160.0" x2="217.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="217.0" y1="160.0" x2="217.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="217.0" y="182.0" text-anchor="middle" class="tick">35ms</text>
-  <line x1="322.0" y1="160.0" x2="322.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="322.0" y1="160.0" x2="322.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="322.0" y="182.0" text-anchor="middle" class="tick">70ms</text>
-  <line x1="427.0" y1="160.0" x2="427.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="427.0" y1="160.0" x2="427.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="427.0" y="182.0" text-anchor="middle" class="tick">105ms</text>
-  <line x1="532.0" y1="160.0" x2="532.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="532.0" y1="160.0" x2="532.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="532.0" y="182.0" text-anchor="middle" class="tick">140ms</text>
-  <line x1="637.0" y1="160.0" x2="637.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="637.0" y1="160.0" x2="637.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="637.0" y="182.0" text-anchor="middle" class="tick">175ms</text>
-  <line x1="742.0" y1="160.0" x2="742.0" y2="168.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="742.0" y1="160.0" x2="742.0" y2="168.0" stroke="#647084" stroke-width="1"/>
   <text x="742.0" y="182.0" text-anchor="middle" class="tick">210ms</text>
-  <text x="30" y="228" class="label-bold" fill="#0f766e">B. 投机采样单轮：轻量草稿连猜 3 词（15ms）+ 目标单次并行验证（70ms）+ 残差修正（2ms）= 87 ms</text>
+  <text x="30" y="228" class="label-bold" fill="#1d6f63">B. 投机采样单轮：轻量草稿连猜 3 词（15ms）+ 目标单次并行验证（70ms）+ 残差修正（2ms）= 87 ms</text>
   <text x="102" y="264" text-anchor="end" class="label">Draft 0.5B</text>
   <text x="102" y="314" text-anchor="end" class="label">Target 70B</text>
-  <rect x="112.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#0f766e" stroke-width="1"/>
-  <rect x="127.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#0f766e" stroke-width="1"/>
-  <rect x="142.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#0f766e" stroke-width="1"/>
-  <text x="164.0" y="264" class="mono" fill="#0f766e">3 步草稿提议: d1, d2, d3 (3 x 5ms = 15ms)</text>
-  <rect x="157.0" y="290" width="210.0" height="42" rx="4" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
-  <text x="262.0" y="309" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target 并行验证 K=3 (70ms)</text>
-  <text x="262.0" y="325" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#ccfbf1">1 次 GEMM 同算 4 位置分布</text>
-  <rect x="367.0" y="290" width="6" height="42" rx="2" fill="#d97706" stroke="#0f172a" stroke-width="0.9"/>
-  <line x1="373.0" y1="284" x2="373.0" y2="340" stroke="#b45309" stroke-width="1.8" stroke-dasharray="4,3"/>
-  <rect x="396" y="286" width="376" height="50" rx="5" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.1"/>
-  <text x="410" y="306" class="label-bold" fill="#0f766e">87 ms 完结：直省 123 ms（本轮提速 2.41x）</text>
-  <text x="410" y="325" class="mono" fill="#334155">d1 采纳 ✓ | d2 采纳 ✓ | d3 拒绝 → 残差修正 x3' ✓</text>
-  <line x1="112.0" y1="348.0" x2="772.0" y2="348.0" stroke="#64748b" stroke-width="1.2"/>
-  <line x1="112.0" y1="344.0" x2="112.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <rect x="112.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#1d6f63" stroke-width="1"/>
+  <rect x="127.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#1d6f63" stroke-width="1"/>
+  <rect x="142.0" y="244" width="13.5" height="32" rx="3" fill="url(#draftHatch)" stroke="#1d6f63" stroke-width="1"/>
+  <text x="164.0" y="264" class="mono" fill="#1d6f63">3 步草稿提议: d1, d2, d3 (3 x 5ms = 15ms)</text>
+  <rect x="157.0" y="290" width="210.0" height="42" rx="4" fill="url(#ed-bar-teal)" stroke="#181c24" stroke-width="1.1"/>
+  <text x="262.0" y="309" text-anchor="middle" font-family="'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">Target 并行验证 K=3 (70ms)</text>
+  <text x="262.0" y="325" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#d6eee9">1 次 GEMM 同算 4 位置分布</text>
+  <rect x="367.0" y="290" width="6" height="42" rx="2" fill="#b57418" stroke="#181c24" stroke-width="0.9"/>
+  <line x1="373.0" y1="284" x2="373.0" y2="340" stroke="#945c12" stroke-width="1.8" stroke-dasharray="4,3"/>
+  <rect x="396" y="286" width="376" height="50" rx="5" fill="#edf7f5" stroke="#1d6f63" stroke-width="1.1"/>
+  <text x="410" y="306" class="label-bold" fill="#1d6f63">87 ms 完结：直省 123 ms（本轮提速 2.41x）</text>
+  <text x="410" y="325" class="mono" fill="#3d4756">d1 采纳 ✓ | d2 采纳 ✓ | d3 拒绝 → 残差修正 x3' ✓</text>
+  <line x1="112.0" y1="348.0" x2="772.0" y2="348.0" stroke="#647084" stroke-width="1.2"/>
+  <line x1="112.0" y1="344.0" x2="112.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="112.0" y="366.0" text-anchor="middle" class="tick">0ms</text>
-  <line x1="217.0" y1="344.0" x2="217.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="217.0" y1="344.0" x2="217.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="217.0" y="366.0" text-anchor="middle" class="tick">35ms</text>
-  <line x1="322.0" y1="344.0" x2="322.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="322.0" y1="344.0" x2="322.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="322.0" y="366.0" text-anchor="middle" class="tick">70ms</text>
-  <line x1="427.0" y1="344.0" x2="427.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="427.0" y1="344.0" x2="427.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="427.0" y="366.0" text-anchor="middle" class="tick">105ms</text>
-  <line x1="532.0" y1="344.0" x2="532.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="532.0" y1="344.0" x2="532.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="532.0" y="366.0" text-anchor="middle" class="tick">140ms</text>
-  <line x1="637.0" y1="344.0" x2="637.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="637.0" y1="344.0" x2="637.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="637.0" y="366.0" text-anchor="middle" class="tick">175ms</text>
-  <line x1="742.0" y1="344.0" x2="742.0" y2="352.0" stroke="#64748b" stroke-width="1"/>
+  <line x1="742.0" y1="344.0" x2="742.0" y2="352.0" stroke="#647084" stroke-width="1"/>
   <text x="742.0" y="366.0" text-anchor="middle" class="tick">210ms</text>
-  <rect x="28" y="390" width="784" height="58" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="28" y="390" width="784" height="58" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1" filter="url(#ed-card-shadow)"/>
   <text x="44" y="413" class="label-bold">无损提速的物理根源：利用大模型访存受限区的算力富余，以 1 次并行 GEMM 替代多次串行 GEMV</text>
   <text x="44" y="434" class="label-muted">即便第 3 词被拒绝，目标模型已并行算出该位置分布 p(x)，经残差分布 p'(x) 补采修正词，单轮保底产出 ≥1 词且分布 100% 等价。</text>
 </svg>

@@ -1,230 +1,329 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="496" viewBox="0 0 860 496" role="img" aria-label="因果掩码下连续切分与 Zig-Zag 条带切分负载均衡对比">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="496" viewBox="0 0 860 496" role="img" aria-label="因果掩码下连续切分与 Zig-Zag 条带切分负载均衡对比" shape-rendering="geometricPrecision">
   <title>因果掩码下连续切分与 Zig-Zag 条带切分负载均衡对比</title>
   <defs>
     <style>
-      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
-      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
-      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
-      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
-      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
-      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
-      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
     </style>
-
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
   </defs>
-  <rect x="1" y="1" width="858" height="494" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <rect x="1" y="1" width="858" height="494" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 850,1.6 Q 858.4,1.6 858.4,10 L 858.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 850,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 858.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
   <text x="28" y="34" class="title">因果掩码负载均衡（P=4，8 块切分）：连续切分（失衡 1.75x）vs Zig-Zag 对称切分（1.00x）</text>
   <text x="28" y="54" class="subtitle">[解析估算] 仅下三角（Key &lt;= Query）有效计算；Zig-Zag 将头尾块配对 {r, 2P-1-r} 实现绝对均衡</text>
-  <rect x="26" y="72" width="396" height="402" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="40" y="94" class="label-bold" fill="#be123c">A. 朴素连续切分（Contiguous）</text>
-  <text x="40" y="112" class="mono" fill="#be123c">Max/Mean = 1.75x | Max/Min = 7.0x</text>
+  <rect x="26" y="72" width="396" height="402" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
+  <text x="40" y="94" class="label-bold" fill="#a63246">A. 朴素连续切分（Contiguous）</text>
+  <text x="40" y="112" class="mono" fill="#a63246">Max/Mean = 1.75x | Max/Min = 7.0x</text>
   <text x="198.0" y="134.0" text-anchor="middle" class="label-muted">Key 块编号 (0 .. 7)</text>
-  <text x="107.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K0</text>
-  <text x="133.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K1</text>
-  <text x="159.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K2</text>
-  <text x="185.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K3</text>
-  <text x="211.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K4</text>
-  <text x="237.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K5</text>
-  <text x="263.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K6</text>
-  <text x="289.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K7</text>
-  <text x="84.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q0(G0)</text>
-  <rect x="95.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
-  <polygon points="95.0,159.0 95.0,183.0 119.0,183.0" fill="#dbeafe" stroke="none"/>
-  <rect x="121.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="147.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="173.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="199.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="225.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="251.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q1(G0)</text>
-  <rect x="95.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="121.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
-  <polygon points="121.0,185.0 121.0,209.0 145.0,209.0" fill="#dbeafe" stroke="none"/>
-  <rect x="147.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="173.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="199.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="225.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="251.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q2(G1)</text>
-  <rect x="95.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="121.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="147.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
-  <polygon points="147.0,211.0 147.0,235.0 171.0,235.0" fill="#dcfce7" stroke="none"/>
-  <rect x="173.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="199.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="225.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="251.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q3(G1)</text>
-  <rect x="95.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="121.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="147.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="173.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
-  <polygon points="173.0,237.0 173.0,261.0 197.0,261.0" fill="#dcfce7" stroke="none"/>
-  <rect x="199.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="225.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="251.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q4(G2)</text>
-  <rect x="95.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="121.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="147.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="173.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="199.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
-  <polygon points="199.0,263.0 199.0,287.0 223.0,287.0" fill="#fef3c7" stroke="none"/>
-  <rect x="225.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="251.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q5(G2)</text>
-  <rect x="95.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="121.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="147.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="173.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="199.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="225.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
-  <polygon points="225.0,289.0 225.0,313.0 249.0,313.0" fill="#fef3c7" stroke="none"/>
-  <rect x="251.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="277.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q6(G3)</text>
-  <rect x="95.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="121.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="147.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="173.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="199.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="225.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="251.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
-  <polygon points="251.0,315.0 251.0,339.0 275.0,339.0" fill="#ede9fe" stroke="none"/>
-  <rect x="277.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="84.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q7(G3)</text>
-  <rect x="95.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="121.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="147.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="173.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="199.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="225.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="251.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="277.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
-  <polygon points="277.0,341.0 277.0,365.0 301.0,365.0" fill="#ede9fe" stroke="none"/>
+  <text x="107.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K0</text>
+  <text x="133.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K1</text>
+  <text x="159.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K2</text>
+  <text x="185.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K3</text>
+  <text x="211.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K4</text>
+  <text x="237.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K5</text>
+  <text x="263.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K6</text>
+  <text x="289.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K7</text>
+  <text x="84.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#234e85">Q0(G0)</text>
+  <rect x="95.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#234e85" stroke-width="1.0"/>
+  <polygon points="95.0,159.0 95.0,183.0 119.0,183.0" fill="#dde8f5" stroke="none"/>
+  <rect x="121.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="147.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="173.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#234e85">Q1(G0)</text>
+  <rect x="95.0" y="185.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="121.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#234e85" stroke-width="1.0"/>
+  <polygon points="121.0,185.0 121.0,209.0 145.0,209.0" fill="#dde8f5" stroke="none"/>
+  <rect x="147.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="173.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#2b6e4d">Q2(G1)</text>
+  <rect x="95.0" y="211.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="121.0" y="211.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="147.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#2b6e4d" stroke-width="1.0"/>
+  <polygon points="147.0,211.0 147.0,235.0 171.0,235.0" fill="#dfefe7" stroke="none"/>
+  <rect x="173.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#2b6e4d">Q3(G1)</text>
+  <rect x="95.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="121.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="147.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="173.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#2b6e4d" stroke-width="1.0"/>
+  <polygon points="173.0,237.0 173.0,261.0 197.0,261.0" fill="#dfefe7" stroke="none"/>
+  <rect x="199.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#945c12">Q4(G2)</text>
+  <rect x="95.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="121.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="147.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="173.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="199.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#945c12" stroke-width="1.0"/>
+  <polygon points="199.0,263.0 199.0,287.0 223.0,287.0" fill="#f9efd9" stroke="none"/>
+  <rect x="225.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#945c12">Q5(G2)</text>
+  <rect x="95.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="121.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="147.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="173.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="199.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="225.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#945c12" stroke-width="1.0"/>
+  <polygon points="225.0,289.0 225.0,313.0 249.0,313.0" fill="#f9efd9" stroke="none"/>
+  <rect x="251.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#5b4a8a">Q6(G3)</text>
+  <rect x="95.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="121.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="147.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="173.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="199.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="225.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="251.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#5b4a8a" stroke-width="1.0"/>
+  <polygon points="251.0,315.0 251.0,339.0 275.0,339.0" fill="#f1eef9" stroke="none"/>
+  <rect x="277.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#5b4a8a">Q7(G3)</text>
+  <rect x="95.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="121.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="147.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="173.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="199.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="225.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="251.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="277.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#5b4a8a" stroke-width="1.0"/>
+  <polygon points="277.0,341.0 277.0,365.0 301.0,365.0" fill="#f1eef9" stroke="none"/>
   <text x="40" y="388.0" class="label-bold">各卡有效算子面积：</text>
-  <rect x="40" y="398.0" width="86" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.1"/>
-  <text x="83" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#1d4ed8">GPU 0</text>
+  <rect x="40" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.1"/>
+  <text x="83" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#234e85">GPU 0</text>
   <text x="83" y="430.0" text-anchor="middle" class="mono" font-size="10">2 格</text>
-  <rect x="133" y="398.0" width="86" height="40" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.1"/>
-  <text x="176" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#15803d">GPU 1</text>
+  <rect x="133" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.1"/>
+  <text x="176" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#2b6e4d">GPU 1</text>
   <text x="176" y="430.0" text-anchor="middle" class="mono" font-size="10">6 格</text>
-  <rect x="226" y="398.0" width="86" height="40" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.1"/>
-  <text x="269" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#b45309">GPU 2</text>
+  <rect x="226" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.1"/>
+  <text x="269" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#945c12">GPU 2</text>
   <text x="269" y="430.0" text-anchor="middle" class="mono" font-size="10">10 格</text>
-  <rect x="319" y="398.0" width="86" height="40" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.1"/>
-  <text x="362" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#6d28d9">GPU 3</text>
+  <rect x="319" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.1"/>
+  <text x="362" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#5b4a8a">GPU 3</text>
   <text x="362" y="430.0" text-anchor="middle" class="mono" font-size="10">14 格</text>
-  <rect x="438" y="72" width="396" height="402" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="452" y="94" class="label-bold" fill="#0f766e">B. Zig-Zag 条带对称切分（Striped）</text>
-  <text x="452" y="112" class="mono" fill="#0f766e">Max/Mean = 1.00x | Max/Min = 1.0x</text>
+  <rect x="438" y="72" width="396" height="402" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
+  <text x="452" y="94" class="label-bold" fill="#1d6f63">B. Zig-Zag 条带对称切分（Striped）</text>
+  <text x="452" y="112" class="mono" fill="#1d6f63">Max/Mean = 1.00x | Max/Min = 1.0x</text>
   <text x="610.0" y="134.0" text-anchor="middle" class="label-muted">Key 块编号 (0 .. 7)</text>
-  <text x="519.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K0</text>
-  <text x="545.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K1</text>
-  <text x="571.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K2</text>
-  <text x="597.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K3</text>
-  <text x="623.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K4</text>
-  <text x="649.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K5</text>
-  <text x="675.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K6</text>
-  <text x="701.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K7</text>
-  <text x="496.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q0(G0)</text>
-  <rect x="507.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
-  <polygon points="507.0,159.0 507.0,183.0 531.0,183.0" fill="#dbeafe" stroke="none"/>
-  <rect x="533.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="559.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="585.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="611.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="637.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="663.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q1(G1)</text>
-  <rect x="507.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="533.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
-  <polygon points="533.0,185.0 533.0,209.0 557.0,209.0" fill="#dcfce7" stroke="none"/>
-  <rect x="559.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="585.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="611.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="637.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="663.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q2(G2)</text>
-  <rect x="507.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="533.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="559.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
-  <polygon points="559.0,211.0 559.0,235.0 583.0,235.0" fill="#fef3c7" stroke="none"/>
-  <rect x="585.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="611.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="637.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="663.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q3(G3)</text>
-  <rect x="507.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="533.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="559.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="585.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
-  <polygon points="585.0,237.0 585.0,261.0 609.0,261.0" fill="#ede9fe" stroke="none"/>
-  <rect x="611.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="637.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="663.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q4(G3)</text>
-  <rect x="507.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="533.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="559.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="585.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
-  <rect x="611.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
-  <polygon points="611.0,263.0 611.0,287.0 635.0,287.0" fill="#ede9fe" stroke="none"/>
-  <rect x="637.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="663.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q5(G2)</text>
-  <rect x="507.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="533.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="559.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="585.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="611.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
-  <rect x="637.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
-  <polygon points="637.0,289.0 637.0,313.0 661.0,313.0" fill="#fef3c7" stroke="none"/>
-  <rect x="663.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <rect x="689.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q6(G1)</text>
-  <rect x="507.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="533.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="559.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="585.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="611.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="637.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
-  <rect x="663.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
-  <polygon points="663.0,315.0 663.0,339.0 687.0,339.0" fill="#dcfce7" stroke="none"/>
-  <rect x="689.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
-  <text x="496.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q7(G0)</text>
-  <rect x="507.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="533.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="559.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="585.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="611.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="637.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="663.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
-  <rect x="689.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
-  <polygon points="689.0,341.0 689.0,365.0 713.0,365.0" fill="#dbeafe" stroke="none"/>
+  <text x="519.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K0</text>
+  <text x="545.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K1</text>
+  <text x="571.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K2</text>
+  <text x="597.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K3</text>
+  <text x="623.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K4</text>
+  <text x="649.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K5</text>
+  <text x="675.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K6</text>
+  <text x="701.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#525e70">K7</text>
+  <text x="496.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#234e85">Q0(G0)</text>
+  <rect x="507.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#234e85" stroke-width="1.0"/>
+  <polygon points="507.0,159.0 507.0,183.0 531.0,183.0" fill="#dde8f5" stroke="none"/>
+  <rect x="533.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="559.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="585.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#2b6e4d">Q1(G1)</text>
+  <rect x="507.0" y="185.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="533.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#2b6e4d" stroke-width="1.0"/>
+  <polygon points="533.0,185.0 533.0,209.0 557.0,209.0" fill="#dfefe7" stroke="none"/>
+  <rect x="559.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="585.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#945c12">Q2(G2)</text>
+  <rect x="507.0" y="211.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="533.0" y="211.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="559.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#945c12" stroke-width="1.0"/>
+  <polygon points="559.0,211.0 559.0,235.0 583.0,235.0" fill="#f9efd9" stroke="none"/>
+  <rect x="585.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#5b4a8a">Q3(G3)</text>
+  <rect x="507.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="533.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="559.0" y="237.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="585.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#5b4a8a" stroke-width="1.0"/>
+  <polygon points="585.0,237.0 585.0,261.0 609.0,261.0" fill="#f1eef9" stroke="none"/>
+  <rect x="611.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#5b4a8a">Q4(G3)</text>
+  <rect x="507.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="533.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="559.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="585.0" y="263.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.0"/>
+  <rect x="611.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#5b4a8a" stroke-width="1.0"/>
+  <polygon points="611.0,263.0 611.0,287.0 635.0,287.0" fill="#f1eef9" stroke="none"/>
+  <rect x="637.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#945c12">Q5(G2)</text>
+  <rect x="507.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="533.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="559.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="585.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="611.0" y="289.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.0"/>
+  <rect x="637.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#945c12" stroke-width="1.0"/>
+  <polygon points="637.0,289.0 637.0,313.0 661.0,313.0" fill="#f9efd9" stroke="none"/>
+  <rect x="663.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#2b6e4d">Q6(G1)</text>
+  <rect x="507.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="533.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="559.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="585.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="611.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="637.0" y="315.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.0"/>
+  <rect x="663.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#2b6e4d" stroke-width="1.0"/>
+  <polygon points="663.0,315.0 663.0,339.0 687.0,339.0" fill="#dfefe7" stroke="none"/>
+  <rect x="689.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1efe9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#234e85">Q7(G0)</text>
+  <rect x="507.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="533.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="559.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="585.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="611.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="637.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="663.0" y="341.0" width="24.0" height="24.0" rx="2" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.0"/>
+  <rect x="689.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#234e85" stroke-width="1.0"/>
+  <polygon points="689.0,341.0 689.0,365.0 713.0,365.0" fill="#dde8f5" stroke="none"/>
   <text x="452" y="388.0" class="label-bold">各卡有效算子面积：</text>
-  <rect x="452" y="398.0" width="86" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.1"/>
-  <text x="495" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#1d4ed8">GPU 0</text>
+  <rect x="452" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.1"/>
+  <text x="495" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#234e85">GPU 0</text>
   <text x="495" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
-  <rect x="545" y="398.0" width="86" height="40" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.1"/>
-  <text x="588" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#15803d">GPU 1</text>
+  <rect x="545" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-teal)" stroke="#2b6e4d" stroke-width="1.1"/>
+  <text x="588" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#2b6e4d">GPU 1</text>
   <text x="588" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
-  <rect x="638" y="398.0" width="86" height="40" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.1"/>
-  <text x="681" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#b45309">GPU 2</text>
+  <rect x="638" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.1"/>
+  <text x="681" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#945c12">GPU 2</text>
   <text x="681" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
-  <rect x="731" y="398.0" width="86" height="40" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.1"/>
-  <text x="774" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#6d28d9">GPU 3</text>
+  <rect x="731" y="398.0" width="86" height="40" rx="4" fill="url(#ed-tint-plum)" stroke="#5b4a8a" stroke-width="1.1"/>
+  <text x="774" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#5b4a8a">GPU 3</text>
   <text x="774" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
 </svg>

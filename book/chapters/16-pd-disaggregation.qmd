@@ -94,13 +94,31 @@ $$ {#eq-ch16-kv-volume}
 设想厨房要制作一份包含 $80$ 道冷盘的宴席送往隔壁大厅。如果厨师非要等 $80$ 道菜全摆满灶台才叫传菜员一次推车送走，客人就必须承受“做菜总时间 + 推车总时间”的双重等待；可只要每做好第 $l$ 道菜（耗时 $t_{\mathrm{comp}}$），传菜员立刻趁厨师做第 $l + 1$ 道菜的工夫将其端走（耗时 $t_{\mathrm{comm}}$），只要传菜比做菜快（$t_{\mathrm{comm}} \le t_{\mathrm{comp}}$），客人最终多等的永远只有**最后第 $80$ 道菜端出门的那短短一瞬间**！
 :::
 
-让我们用精确的数学公式刻画这条双流流水线。设模型总层数为 $L$，单层计算耗时为 $t_{\mathrm{comp}}$，单层 KV 的 RDMA 传输耗时为 $t_{\mathrm{comm}}$。第 $1$ 层在 $t_{\mathrm{comp}}$ 时刻启动发送，此后每推进一层，计算流与网卡流同步受限于两者中较慢的那一方 $\max(t_{\mathrm{comp}}, t_{\mathrm{comm}})$，直到最后第 $L$ 层收尾。由此可得逐层算传重叠总耗时的**统一闭式解**：
+::: {.callout-note title="动手算一算 16.1：用 4 层微型模型手推算传重叠的两种工况"}
+在写出一般化的 $L$ 层公式前，先拿一个只有 $L = 4$ 层的微型模型在草稿纸上排一遍时间轴，设每层计算耗时 $t_{\mathrm{comp}} = 2\,\mathrm{ms}$（纯计算总计 $8\,\mathrm{ms}$）。
+
+在**快网卡工况**（$t_{\mathrm{comm}} = 1\,\mathrm{ms}$）下，第 $1$ 层在 $t = 2\,\mathrm{ms}$ 算完后立刻由 RDMA 发走并在 $t = 3\,\mathrm{ms}$ 送达；第 $2$ 层在 $t = 4\,\mathrm{ms}$ 算完时网卡早已空闲，立刻发走并在 $t = 5\,\mathrm{ms}$ 送达；同理第 $3$ 层在 $t = 7\,\mathrm{ms}$ 送达，最后第 $4$ 层在 $t = 8\,\mathrm{ms}$ 算完并于 $t = \mathbf{9\,\mathrm{ms}}$ 全部送达——总计 $4\,\mathrm{ms}$ 的网络通信里有 $3\,\mathrm{ms}$（整整 $L - 1$ 层）被彻底隐藏，仅暴露末层的 $1\,\mathrm{ms}$！
+
+再换到**慢网卡工况**（$t_{\mathrm{comm}} = 3\,\mathrm{ms}$）：第 $1$ 层在 $t = 2\,\mathrm{ms}$ 算完、发到 $t = 5\,\mathrm{ms}$ 才送达；此时早已在 $t = 4\,\mathrm{ms}$ 算完的第 $2$ 层只能在队列里苦等到 $t = 5\,\mathrm{ms}$ 才能起运，直到 $t = 8\,\mathrm{ms}$ 送达；随后第 $3$ 层在 $8 \to 11\,\mathrm{ms}$、第 $4$ 层在 $11 \to \mathbf{14\,\mathrm{ms}}$ 才全部送完——整条时间轴瞬间被慢网卡的 $4 \times 3 = 12\,\mathrm{ms}$ 拖死，只隐藏了首层计算外的区区 $6\,\mathrm{ms}$！
+:::
+
+把上面的 $4$ 层手推规律直接推广到任意 $L$ 层：设模型总层数为 $L$，单层计算耗时为 $t_{\mathrm{comp}}$，单层 KV 的 RDMA 传输耗时为 $t_{\mathrm{comm}}$。第 $1$ 层在 $t_{\mathrm{comp}}$ 时刻启动发送，此后每推进一层，计算流与网卡流同步受限于两者中较慢的那一方 $\max(t_{\mathrm{comp}}, t_{\mathrm{comm}})$，直到最后第 $L$ 层收尾。由此可得逐层算传重叠总耗时的**统一闭式解**：
 
 $$
 T_{\mathrm{PD\_overlap}} = t_{\mathrm{comp}} + t_{\mathrm{comm}} + (L - 1) \cdot \max\big(t_{\mathrm{comp}},\, t_{\mathrm{comm}}\big)
 $$ {#eq-ch16-overlap}
 
 @eq-ch16-overlap 瞬间划出了 PD 解耦的**网络带宽生死线**！当网卡足够快、满足**计算主导条件 $t_{\mathrm{comm}} \le t_{\mathrm{comp}}$** 时，公式坍缩为 $T_{\mathrm{PD\_overlap}} = L \cdot t_{\mathrm{comp}} + t_{\mathrm{comm}}$。对比纯计算时间 $L \cdot t_{\mathrm{comp}}$，全部 $L$ 层的巨量网络传输中，有整整 $L - 1$ 层被严丝合缝地吞没在计算时间之内，暴露在端到端关键路径上的延迟仅仅剩下最后第 $L$ 层的唯一一次发送 $t_{\mathrm{comm}}$，通信隐藏率高达 $\frac{L - 1}{L}$——对于 $L = 80$ 层的 `Llama-3-70B`，精确达到 $\frac{79}{80} = \mathbf{98.75\%}$！反之，一旦网卡带宽不足落入**网络主导区 $t_{\mathrm{comm}} > t_{\mathrm{comp}}$**，公式立刻恶化为 $t_{\mathrm{comp}} + L \cdot t_{\mathrm{comm}}$：上一层的 KV 还没发完，下一层已经算好，新产出的 KV 只能在发送队列里越积越长，大量传输延迟重新暴露到关键路径上。
+
+::: {.callout-warning title="常见误区：以为 PD 物理解耦在任何集群规模和网络条件下都优于 Chunked Prefill 混部"}
+PD 解耦不是无条件银弹，它需要支付两笔明确的工程入场费：第一是**高速 RDMA 互联门槛**（若机间仅有 $10 \sim 25\,\mathrm{Gbps}$ 普通以太网，跨网搬运 KV 的暴露延迟会彻底击穿 TTFT）；第二是**多节点池化规模与动态配比成本**（如果整个业务只用得起 $1 \sim 2$ 台服务器，硬拆成固定 P 节点与 D 节点极易因为白天长输入、夜间长输出的潮汐波动而导致一侧排队爆满、另一侧大面积空转）。因此，中小规模集群或低速网络环境优先采用单机 **Chunked Prefill**；只有当集群具备高速 RDMA 互联、且线上同时存在严苛的 TTFT 与 ITL P99 双重 SLA 压力时，PD 物理解耦才能释放出碾压级的 Goodput 红利。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 16.1：如果输入长度从 10K 暴涨到 40K，P 节点的单层算传重叠会更容易隐藏通信，还是更难隐藏？（点击展开解析）"}
+设模型仍为 `Llama-3-70B`，网卡带宽保持 $400\,\mathrm{Gbps}$ 不变，输入上下文从 $S = 10{,}000$ 翻 $4$ 倍至 $S = 40{,}000$。单层 KV 传输量与单层 Prefill 计算量各自随 $S$ 如何缩放？重叠隐藏会变得更轻松还是更吃紧？
+
+**解析**：会变得**更轻松**！原因在于单层 KV Cache 传输体积严格随序列长度**线性增长**（$O(S)$，翻 $4$ 倍），而 Prefill 单层计算时间中不仅包含线性投影的 $O(S)$ 项，还包含自注意力的**二次项 $O(S^2)$**（翻 $16$ 倍）！当 $S$ 拉长时，$t_{\mathrm{comp}}$ 的增速远远甩开 $t_{\mathrm{comm}}$，因此满足 $t_{\mathrm{comm}} \le t_{\mathrm{comp}}$ 的计算掩盖余量反而越来越充裕——这也是为什么越是长文档 RAG 与长上下文场景，PD 逐层重叠解耦的收益越显著。
+:::
 
 ---
 

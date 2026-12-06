@@ -47,6 +47,10 @@ flowchart TB
 
 请留意 @fig-ch13-architecture 中一条极为清爽的架构铁律：**`ContinuousScheduler` 与 `ModelRunner` 之间完全解耦，两者唯一的契约是一份不可变的轻量数据结构 `ScheduledBatch`**！调度器只操心“这一轮谁上场、分几个词元预算、写进哪几个物理槽位、显存不够时该请谁暂时退场”，它压根不知道底层模型有几层、用什么注意力算子；执行器 `ModelRunner` 则完全不管排队优先级与抢占策略，只负责忠实消费 `ScheduledBatch` 里的扁平一维词元数组、把算出的 K/V 写进指定物理页、沿页表算出注意力并吐出最新一步的 logits。正是这种彻底的控制面与数据面分离，使得真实生产引擎可以把底层的 `ModelRunner` 替换成 CUDA Graph、FlashAttention、W4A16 Marlin 或分布式多卡 Worker，而上层的调度器与块管理器代码几乎纹丝不动！
 
+::: {.callout-tip title="核心直觉：把第二篇七章零件拼回一台活机器的“四站接力”"}
+如果你觉得前面七章的概念（连续批处理、Chunked Prefill、块表、前缀哈希、写时复制、变长打包）有些目不暇接，不妨把 Mini-vLLM 的每一次 `step()` 迭代想象成机场值机与登机的四站流水线：`MiniLLMEngine` 是值机总控台，负责接收新旅客并送走已落地旅客；`ContinuousScheduler` 是登机口调度员，按每班飞机的最大载客词元预算（Token Budget）把新老旅客混编进同一趟航班；`BlockManager` 是行李舱库管员，按固定尺寸的集装箱（物理块）记账、复用老旅客留下的公共行李箱（前缀缓存）并在满舱时协调暂存；最后 `ModelRunner` 则是真正起飞的飞机引擎，只管按调度员递来的登机牌清单（`ScheduledBatch`）一次性执行前向计算并返回下一批词元。有了这张总图，后面所有数据结构与代码行都只是在忠实履行各自岗位的职责。
+:::
+
 ---
 
 ## 核心数据结构与 `BlockManager` 分页状态机 {#sec-ch13-data-structures}

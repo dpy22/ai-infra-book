@@ -1,71 +1,176 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="460" viewBox="0 0 840 460" role="img" aria-label="流水线并行气泡率随微批次数 M 收敛曲线">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="460" viewBox="0 0 840 460" role="img" aria-label="流水线并行气泡率随微批次数 M 收敛曲线" shape-rendering="geometricPrecision">
   <title>流水线并行气泡率随微批次数 M 收敛曲线</title>
   <defs>
     <style>
-      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
-      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
-      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
-      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
-      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
-      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
-      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
     </style>
-
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
   </defs>
-  <rect x="1" y="1" width="838" height="458" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
-  <text x="28" y="34" class="title">流水线并行气泡率收敛曲线：eta = (P - 1) / (P - 1 + M)</text>
+  <rect x="1" y="1" width="838" height="458" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 830,1.6 Q 838.4,1.6 838.4,10 L 838.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 830,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 838.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
+  <text x="28" y="34" class="title">流水线并行气泡率收敛曲线：η = (P - 1) / (P - 1 + M)</text>
   <text x="28" y="54" class="subtitle">[离散仿真] 实心圆点标出 pd_pp_sim.py 在 P=4 下 M = 1, 2, 4, 8, 16 的离散事件仿真结果</text>
-  <line x1="92.0" y1="386.0" x2="610.0" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="386.0" x2="610.0" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="390.0" text-anchor="end" class="tick">0%</text>
-  <line x1="92.0" y1="325.6" x2="610.0" y2="325.6" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="325.6" x2="610.0" y2="325.6" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="329.6" text-anchor="end" class="tick">20%</text>
-  <line x1="92.0" y1="265.2" x2="610.0" y2="265.2" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="265.2" x2="610.0" y2="265.2" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="269.2" text-anchor="end" class="tick">40%</text>
-  <line x1="92.0" y1="204.8" x2="610.0" y2="204.8" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="204.8" x2="610.0" y2="204.8" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="208.8" text-anchor="end" class="tick">60%</text>
-  <line x1="92.0" y1="144.4" x2="610.0" y2="144.4" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="144.4" x2="610.0" y2="144.4" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="148.4" text-anchor="end" class="tick">80%</text>
-  <line x1="92.0" y1="84.0" x2="610.0" y2="84.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="84.0" x2="610.0" y2="84.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="82.0" y="88.0" text-anchor="end" class="tick">100%</text>
-  <line x1="92.0" y1="84.0" x2="92.0" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="92.0" y1="84.0" x2="92.0" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="92.0" y="406.0" text-anchor="middle" class="tick">1</text>
-  <line x1="142.1" y1="84.0" x2="142.1" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="142.1" y1="84.0" x2="142.1" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="142.1" y="406.0" text-anchor="middle" class="tick">4</text>
-  <line x1="209.0" y1="84.0" x2="209.0" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="209.0" y1="84.0" x2="209.0" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="209.0" y="406.0" text-anchor="middle" class="tick">8</text>
-  <line x1="342.6" y1="84.0" x2="342.6" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="342.6" y1="84.0" x2="342.6" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="342.6" y="406.0" text-anchor="middle" class="tick">16</text>
-  <line x1="476.3" y1="84.0" x2="476.3" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="476.3" y1="84.0" x2="476.3" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="476.3" y="406.0" text-anchor="middle" class="tick">24</text>
-  <line x1="610.0" y1="84.0" x2="610.0" y2="386.0" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="610.0" y1="84.0" x2="610.0" y2="386.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="610.0" y="406.0" text-anchor="middle" class="tick">32</text>
-  <line x1="92.0" y1="355.8" x2="610.0" y2="355.8" stroke="#0f766e" stroke-width="1.2" stroke-dasharray="4,3"/>
-  <rect x="92.0" y="84.0" width="518.0" height="302.0" fill="none" stroke="#334155" stroke-width="1.5"/>
+  <line x1="92.0" y1="355.8" x2="610.0" y2="355.8" stroke="#1d6f63" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <rect x="92.0" y="84.0" width="518.0" height="302.0" fill="none" stroke="#3d4756" stroke-width="1.5"/>
   <text x="351.0" y="430.0" text-anchor="middle" class="axis-label">微批次数 M（Micro-batches）</text>
-  <text x="32" y="235.0" text-anchor="middle" class="axis-label" transform="rotate(-90 32 235.0)">流水线气泡占比 eta (%)</text>
-  <polyline points="92.0,121.8 108.7,151.1 125.4,174.6 142.1,193.8 158.8,209.8 175.5,223.4 192.3,235.0 209.0,245.1 225.7,253.9 242.4,261.6 259.1,268.6 275.8,274.7 292.5,280.3 309.2,285.3 325.9,289.9 342.6,294.1 359.4,297.9 376.1,301.4 392.8,304.7 409.5,307.7 426.2,310.5 442.9,313.1 459.6,315.5 476.3,317.8 493.0,319.9 509.7,321.9 526.5,323.8 543.2,325.6 559.9,327.3 576.6,328.9 593.3,330.4 610.0,331.8" fill="none" stroke="#be123c" stroke-width="2.4" stroke-dasharray="6,3"/>
-  <polyline points="92.0,159.5 108.7,204.8 125.4,235.0 142.1,256.6 158.8,272.8 175.5,285.3 192.3,295.4 209.0,303.6 225.7,310.5 242.4,316.3 259.1,321.3 275.8,325.6 292.5,329.4 309.2,332.7 325.9,335.7 342.6,338.3 359.4,340.7 376.1,342.9 392.8,344.8 409.5,346.6 426.2,348.2 442.9,349.8 459.6,351.2 476.3,352.4 493.0,353.6 509.7,354.8 526.5,355.8 543.2,356.8 559.9,357.7 576.6,358.5 593.3,359.4 610.0,360.1" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>
-  <polyline points="92.0,235.0 108.7,285.3 125.4,310.5 142.1,325.6 158.8,335.7 175.5,342.9 192.3,348.2 209.0,352.4 225.7,355.8 242.4,358.5 259.1,360.8 275.8,362.8 292.5,364.4 309.2,365.9 325.9,367.1 342.6,368.2 359.4,369.2 376.1,370.1 392.8,370.9 409.5,371.6 426.2,372.3 442.9,372.9 459.6,373.4 476.3,373.9 493.0,374.4 509.7,374.8 526.5,375.2 543.2,375.6 559.9,375.9 576.6,376.3 593.3,376.6 610.0,376.8" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-dasharray="3,2"/>
-  <circle cx="92.0" cy="159.5" r="4.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2"/>
-  <circle cx="108.7" cy="204.8" r="4.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2"/>
-  <circle cx="142.1" cy="256.6" r="4.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2"/>
-  <circle cx="209.0" cy="303.6" r="4.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2"/>
-  <circle cx="342.6" cy="338.3" r="4.8" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.2"/>
-  <rect x="106.0" y="333.8" width="146" height="19" rx="3" fill="#ffffff" stroke="#0f766e" stroke-width="0.9"/>
-  <text x="179.0" y="346.8" text-anchor="middle" class="label-muted" fill="#0f766e">目标线: 气泡 &lt;= 10%</text>
-  <rect x="628" y="84" width="190" height="302" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="32" y="235.0" text-anchor="middle" class="axis-label" transform="rotate(-90 32 235.0)">流水线气泡占比 η (%)</text>
+  <polyline points="92.0,121.8 108.7,151.1 125.4,174.6 142.1,193.8 158.8,209.8 175.5,223.4 192.3,235.0 209.0,245.1 225.7,253.9 242.4,261.6 259.1,268.6 275.8,274.7 292.5,280.3 309.2,285.3 325.9,289.9 342.6,294.1 359.4,297.9 376.1,301.4 392.8,304.7 409.5,307.7 426.2,310.5 442.9,313.1 459.6,315.5 476.3,317.8 493.0,319.9 509.7,321.9 526.5,323.8 543.2,325.6 559.9,327.3 576.6,328.9 593.3,330.4 610.0,331.8" fill="none" stroke="#a63246" stroke-width="2.4" stroke-dasharray="6,3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 92.0,386.0 L 92.0,159.5 L 108.7,204.8 L 125.4,235.0 L 142.1,256.6 L 158.8,272.8 L 175.5,285.3 L 192.3,295.4 L 209.0,303.6 L 225.7,310.5 L 242.4,316.3 L 259.1,321.3 L 275.8,325.6 L 292.5,329.4 L 309.2,332.7 L 325.9,335.7 L 342.6,338.3 L 359.4,340.7 L 376.1,342.9 L 392.8,344.8 L 409.5,346.6 L 426.2,348.2 L 442.9,349.8 L 459.6,351.2 L 476.3,352.4 L 493.0,353.6 L 509.7,354.8 L 526.5,355.8 L 543.2,356.8 L 559.9,357.7 L 576.6,358.5 L 593.3,359.4 L 610.0,360.1 L 610.0,386.0 Z" fill="url(#ed-area-cobalt)" stroke="none"/>
+  <polyline points="92.0,159.5 108.7,204.8 125.4,235.0 142.1,256.6 158.8,272.8 175.5,285.3 192.3,295.4 209.0,303.6 225.7,310.5 242.4,316.3 259.1,321.3 275.8,325.6 292.5,329.4 309.2,332.7 325.9,335.7 342.6,338.3 359.4,340.7 376.1,342.9 392.8,344.8 409.5,346.6 426.2,348.2 442.9,349.8 459.6,351.2 476.3,352.4 493.0,353.6 509.7,354.8 526.5,355.8 543.2,356.8 559.9,357.7 576.6,358.5 593.3,359.4 610.0,360.1" fill="none" stroke="#234e85" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="92.0,235.0 108.7,285.3 125.4,310.5 142.1,325.6 158.8,335.7 175.5,342.9 192.3,348.2 209.0,352.4 225.7,355.8 242.4,358.5 259.1,360.8 275.8,362.8 292.5,364.4 309.2,365.9 325.9,367.1 342.6,368.2 359.4,369.2 376.1,370.1 392.8,370.9 409.5,371.6 426.2,372.3 442.9,372.9 459.6,373.4 476.3,373.9 493.0,374.4 509.7,374.8 526.5,375.2 543.2,375.6 559.9,375.9 576.6,376.3 593.3,376.6 610.0,376.8" fill="none" stroke="#1d6f63" stroke-width="2.4" stroke-dasharray="3,2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="92.0" cy="159.5" r="8.2" fill="#234e85" opacity="0.16"/>
+  <circle cx="92.0" cy="159.5" r="4.8" fill="#234e85" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="108.7" cy="204.8" r="8.2" fill="#234e85" opacity="0.16"/>
+  <circle cx="108.7" cy="204.8" r="4.8" fill="#234e85" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="142.1" cy="256.6" r="8.2" fill="#234e85" opacity="0.16"/>
+  <circle cx="142.1" cy="256.6" r="4.8" fill="#234e85" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="209.0" cy="303.6" r="8.2" fill="#234e85" opacity="0.16"/>
+  <circle cx="209.0" cy="303.6" r="4.8" fill="#234e85" stroke="#ffffff" stroke-width="1.2"/>
+  <circle cx="342.6" cy="338.3" r="8.2" fill="#234e85" opacity="0.16"/>
+  <circle cx="342.6" cy="338.3" r="4.8" fill="#234e85" stroke="#ffffff" stroke-width="1.2"/>
+  <rect x="106.0" y="333.8" width="146" height="19" rx="3" fill="#ffffff" stroke="#1d6f63" stroke-width="0.9"/>
+  <text x="179.0" y="346.8" text-anchor="middle" class="label-muted" fill="#1d6f63">目标线: 气泡 &lt;= 10%</text>
+  <rect x="628" y="84" width="190" height="302" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
   <text x="640" y="108" class="label-bold">曲线图例</text>
-  <line x1="640" y1="130" x2="666" y2="130" stroke="#be123c" stroke-width="2.4" stroke-dasharray="6,3"/>
+  <line x1="640" y1="130" x2="666" y2="130" stroke="#a63246" stroke-width="2.4" stroke-dasharray="6,3"/>
   <text x="672" y="134" class="label">P = 8（跨 8 节点）</text>
-  <line x1="640" y1="154" x2="666" y2="154" stroke="#1d4ed8" stroke-width="2.4"/>
+  <line x1="640" y1="154" x2="666" y2="154" stroke="#234e85" stroke-width="2.4"/>
   <text x="672" y="158" class="label">P = 4（核心仿真基线）</text>
-  <line x1="640" y1="178" x2="666" y2="178" stroke="#0f766e" stroke-width="2.4" stroke-dasharray="3,2"/>
+  <line x1="640" y1="178" x2="666" y2="178" stroke="#1d6f63" stroke-width="2.4" stroke-dasharray="3,2"/>
   <text x="672" y="182" class="label">P = 2（双机 405B）</text>
-  <line x1="640" y1="202" x2="806" y2="202" stroke="#cbd5e1" stroke-width="1"/>
+  <line x1="640" y1="202" x2="806" y2="202" stroke="#d4d0c7" stroke-width="1"/>
   <text x="640" y="224" class="label-bold">P=4 仿真实测点</text>
-  <text x="640" y="244" class="mono" fill="#475569">M   气泡    提速</text>
+  <text x="640" y="244" class="mono" fill="#525e70">M   气泡    提速</text>
   <text x="640" y="266" class="mono">1   75.00%  1.00x</text>
   <text x="640" y="288" class="mono">2   60.00%  1.60x</text>
   <text x="640" y="310" class="mono">4   42.86%  2.29x</text>

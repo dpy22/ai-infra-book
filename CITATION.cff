@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use or reference this book in academic work, teaching, or technical writing, please cite it as below."
+type: book
+title: "大模型推理系统：从第一性原理到大规模工程实践"
+abstract: "面向零基础学习者与一线系统工程师的大语言模型推理系统教材，涵盖 Transformer 张量流、GPU Roofline 模型、Prefill/Decode 二象性与 KV Cache、连续批处理、PagedAttention、FlashAttention、量化、投机采样、张量/流水线/专家/上下文并行、DeepSeek MLA、PD 解耦与集群生产工程。"
+authors:
+  - family-names: "Duan"
+    given-names: "Peiyao"
+license: "CC-BY-NC-SA-4.0"
+date-released: "2026-12-06"
+url: "https://dpy22.github.io/ai-infra-book/"
+repository-code: "https://github.com/dpy22/ai-infra-book"
+keywords:
+  - "large language model inference"
+  - "LLM serving systems"
+  - "KV cache"
+  - "PagedAttention"
+  - "FlashAttention"
+  - "distributed inference"
+  - "quantization"
+  - "speculative decoding"
+preferred-citation:
+  type: book
+  title: "大模型推理系统：从第一性原理到大规模工程实践"
+  authors:
+    - family-names: "Duan"
+      given-names: "Peiyao"
+  year: 2026
+  url: "https://dpy22.github.io/ai-infra-book/"

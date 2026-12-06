@@ -145,8 +145,8 @@ flowchart TB
     U2 --> L1
     U2 --> L2
 
-    style L1 fill:#fee2e2,stroke:#b91c1c,stroke-width:2px,stroke-dasharray: 5 3
-    style ROOT fill:#dbeafe,stroke:#1d4ed8,stroke-width:2px
+    style L1 fill:#f8e5e1,stroke:#b83b2a,stroke-width:2px,stroke-dasharray: 5 3,color:#181c24
+    style ROOT fill:#dde8f5,stroke:#234e85,stroke-width:2px,color:#181c24
 ```
 
 当所有空闲物理块被用完、新请求急需腾出空间时，缓存池必须执行淘汰置换。正是在这里，藏着一道极易踩坑的系统设计陷阱：**为什么绝不能在前缀缓存里盲目套用经典的朴素 LRU（最近最少使用）算法？**

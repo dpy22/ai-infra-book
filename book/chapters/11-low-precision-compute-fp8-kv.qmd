@@ -80,7 +80,13 @@ $$ {#eq-ch11-smoothquant-scale}
 
 SmoothQuant 极大延长了 INT8 W8A8 的生命力，但在百亿乃至千亿参数模型进入生产后，工程师们很快察觉到一个更根本的硬件演进方向：**为什么非要用刻度等距死板的 8-bit 整数（INT8），去硬拟合跨越好几个数量级的神经网络分布呢？如果把 8 个比特重新拆分成“符号 + 指数 + 尾数”，做成原生的 8-bit 浮点数（FP8），是不是天生就能同时兼容大离群值和小精细值？**
 
-2022 年起，由 NVIDIA、ARM 与 Intel 联合规范（@micikevicius2022fp8）并在 Hopper（H100/H200）及 Ada Lovelace（RTX 40 系列）GPU 中以硬件原生 Tensor Core 落地的 **FP8**，正式成为现代大模型推理的新一代通用货币。 @fig-ch11-fp-bit-layout 从位级解剖了推理系统中最核心的五种浮点格式：FP16、BF16、FP8 `E4M3`、FP8 `E5M2` 与前沿 FP4 `E2M1`。
+2022 年起，由 NVIDIA、ARM 与 Intel 联合规范（@micikevicius2022fp8）并在 Hopper（H100/H200）及 Ada Lovelace（RTX 40 系列）GPU 中以硬件原生 Tensor Core 落地的 **FP8**，正式成为现代大模型推理的新一代通用货币。在对比具体比特位布局之前，先用中学科学计数法打通所有低精度浮点格式的底层直觉。
+
+::: {.callout-tip title="核心直觉：用科学计数法一眼看懂指数位（E）与尾数位（M）的分工"}
+任何二进制浮点数都可以写成 $\pm (1.\text{尾数}) \times 2^{\text{指数}}$，就像十进制里的 $3.14 \times 10^5$。其中，**指数位（Exponent, E）** 决定小数点能左右挪多远——指数位越多，能装下的最大数与最小数之间的量程跨度（动态范围）就越宽广，越不容易因为离群值而溢出；**尾数位（Mantissa, M）** 决定有效数字有几位——尾数位越多，相邻两个刻度之间的步长就越细腻，舍入精度越高。在只有 8 个比特的狭小空间里，`E4M3` 与 `E5M2` 的差别，本质上就是把那 1 个宝贵比特投给“更细的刻度”还是投给“更宽的量程”。
+:::
+
+@fig-ch11-fp-bit-layout 从位级解剖了推理系统中最核心的五种浮点格式：FP16、BF16、FP8 `E4M3`、FP8 `E5M2` 与前沿 FP4 `E2M1`。
 
 ![推理低精度浮点位宽布局对比：FP16、BF16、FP8 (E4M3, E5M2) 与 FP4 (E2M1)](../assets/figures/ch11-floating-point-bit-layout.svg){#fig-ch11-fp-bit-layout}
 

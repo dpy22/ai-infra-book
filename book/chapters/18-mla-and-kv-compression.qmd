@@ -69,6 +69,12 @@ $$ {#eq-ch18-absorb-k}
 
 观察括号挪动前后计算量的天壤之别：原本要对 $S$ 行历史向量升维；吸收后，只需把**唯一一行** $[1, 128]$ 的 $q_t^{(h)}$ 乘以 $[128, 512]$ 的 $(W_{\mathrm{UK}}^{(h)})^\top$ 得到吸收查询向量 $\tilde{q}_t^{(h)} \in \mathbb{R}^{1 \times 512}$（计算量与上下文长度 $S$ 完全无关！），然后直接与压缩缓存 $C_{\mathrm{KV}}^\top$ 做内积打分！更妙的是，因为 $q_t^{(h)} = h_t W_Q^{(h)}$（或经由低秩查询投影 $c_t^Q W_{\mathrm{UQ}}^{(h)}$），在模型加载启动时甚至可以直接离线把权重预乘合并为 $\widetilde{W}_Q^{(h)} = W_{\mathrm{UQ}}^{(h)} (W_{\mathrm{UK}}^{(h)})^\top$，实现**零运行时开销的静态 K 吸收**！
 
+::: {.callout-note title="动手算一算：2 维小数字一步验算 K 分支矩阵吸收的严格等价性"}
+设历史压缩缓存有 $S = 2$ 个词元、潜在维度 $d_c = 2$，取 $C_{\mathrm{KV}} = \begin{bmatrix} 1 & 2 \\ 3 & 0 \end{bmatrix}$；升维矩阵 $W_{\mathrm{UK}} = \begin{bmatrix} 1 & 0 \\ 2 & 1 \end{bmatrix}$；当前 Decode 查询向量为单行 $q = [1,\, 1]$。
+
+走**朴素解压路径**，必须先把全部 $2$ 行历史潜在向量升维还原成 $K = C_{\mathrm{KV}} W_{\mathrm{UK}} = \begin{bmatrix} 5 & 2 \\ 3 & 0 \end{bmatrix}$，再与 $q$ 做点积得 $q K^\top = [1\times 5 + 1\times 2,\; 1\times 3 + 1\times 0] = \mathbf{[7,\; 3]}$。换走**矩阵吸收路径**，我们绝不碰历史矩阵 $C_{\mathrm{KV}}$，先算吸收查询 $\tilde{q} = q W_{\mathrm{UK}}^\top = [1,\, 1]\begin{bmatrix} 1 & 2 \\ 0 & 1 \end{bmatrix} = [1,\, 3]$，再用它直接与原始压缩缓存做点积 $\tilde{q} C_{\mathrm{KV}}^\top = [1\times 1 + 3\times 2,\; 1\times 3 + 3\times 0] = \mathbf{[7,\; 3]}$——结果分毫不差，却彻底省去了对长达 $S$ 行历史缓存的解压开销！
+:::
+
 紧接着看 **V 分支矩阵吸收**。设经 Softmax 归一化后的注意力概率行向量为 $a^{(h)} \in \mathbb{R}^{1 \times S}$。朴素路径先把 $S$ 行历史向量升维成 $V^{(h)} = C_{\mathrm{KV}} W_{\mathrm{UV}}^{(h)}$ 再加权求和；同样应用结合律把 $W_{\mathrm{UV}}^{(h)}$ 移出对历史序列的加权求和之外：
 
 $$
@@ -127,6 +133,10 @@ flowchart LR
 $$
 \mathrm{Score}_{t, m}^{(h)} = \frac{1}{\sqrt{d_{\mathrm{nope}} + d_R}} \left(\tilde{q}_{t, \mathrm{nope}}^{(h)} \cdot c_m^{\mathrm{KV}} + q_{t, \mathrm{rope}}^{(h)} \cdot k_m^R\right)
 $$ {#eq-ch18-final-score}
+
+::: {.callout-warning title="常见误区：以为 MLA 在 Prefill 和 Decode 两个阶段都应该使用矩阵吸收"}
+矩阵吸收在 Decode 阶段所向披靡，是因为此时查询只有 $1$ 行而历史缓存有 $S$ 行，把宽矩阵挪到查询侧血赚；但在**长文本 Prefill 阶段**（例如 $S = 8{,}192$ 且尚未命中大段缓存），查询长度和键值长度同样都是 $S$！如果强行在 Prefill 做矩阵吸收，注意力内核的头宽就会从 $128$ 膨胀 $4$ 倍到 $512$（$d_c$），反而让 $O(S^2)$ 算力受限的 Prefill 浮点计算量暴涨近 $4$ 倍！因此工业级推理引擎（如 SGLang、vLLM 与 DeepSeek 线上服务）一律采用**双路径切换**：Prefill 阶段现场展开标准 $128$ 维多头做高速 GEMM 并只把压缩后的 $576$ 维潜在向量落盘入缓存；一旦切入 Decode 阶段，立刻无缝切换为矩阵吸收 + FlashMLA 内核，实现两头通吃！
+:::
 
 现在核对 DeepSeek-V3 每个词元在单层中需要存入 HBM 的总元素数：
 

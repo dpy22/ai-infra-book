@@ -61,6 +61,10 @@ $$ {#eq-ch19-ulysses-comm}
 
 ![超长上下文并行（CP=4）：DeepSpeed-Ulysses 与 Ring Attention 通信范式对比](../assets/figures/ch19-ulysses-vs-ring.svg){#fig-ch19-ulysses-ring}
 
+::: {.callout-tip title="核心直觉：互换科目的“大转置”（Ulysses）vs 围坐转盘的“传菜环”（Ring Attention）"}
+假设 $4$ 位研究员要共同审阅一份长达 $100$ 万字的卷宗（每人面前分摊了 $25$ 万字），并且需要从 $8$ 个独立专业视角（注意力头）做跨全文交叉比对。**DeepSpeed-Ulysses** 的做法是审阅前大家集体做一次大交换（`All-to-All`）：干脆每人专门挑 $2$ 个视角，把其余 $3$ 人手里关于这 $2$ 个视角的页码全要过来，自己一口气看完整份百万字卷宗；它的弱点是一旦研究员人数超过视角总数，就有人分不到独立视角。**Ring Attention** 则完全不换视角，每人始终死守自己那 $25$ 万字的提问清单不动，而是把 $4$ 份历史资料放上圆桌转盘顺时针传递一圈——每转来一份新资料，大家立刻在手头草稿纸上用 Online Softmax 更新局部汇总，同时把当前资料推给下家，从而彻底摆脱了视角数量的上限约束！
+:::
+
 对照 @fig-ch19-ulysses-ring 的左右两栏，Ring Attention 的运行节拍清晰如钟表：在全部 $P$ 个时间步（Step $0, 1, \dots, P - 1$）中，第 $r$ 张 GPU 始终保存着属于自己局部序列块的 $Q_r$ 以及动态维护的 Online Softmax 运行统计量——当前局部最大值 $m_r$、指数归一化分母 $l_r$ 与未归一化加权输出累加器 $O_r$。在第 $s$ 步中，GPU $r$ 一边用当前驻留在本地的 $(K_{\mathrm{cur}}, V_{\mathrm{cur}})$ 块执行一次标准单卡分块 FlashAttention 并按 Online Softmax 递推公式更新 $(m_r, l_r, O_r)$，**同时在独立的异步通信流上通过点对点操作（P2P Send/Recv）把当前 $(K_{\mathrm{cur}}, V_{\mathrm{cur}})$ 发送给环上的下一家 GPU $(r + 1) \bmod P$，并从上一家 GPU $(r - 1) \bmod P$ 接收下一拍要用到的 $(K_{\mathrm{next}}, V_{\mathrm{next}})$！**
 
 当全部 $P$ 步绕环一周结束时，每一张 GPU 上的 $Q_r$ 都已经与整条序列的全部 $P$ 份 KV 块完成过精确交互，且全程只需在末尾用 $O_r / l_r$ 归一化一次，数学结果与单卡全局注意力分毫不差。更关键的是，Ring Attention **彻底摆脱了任何头数整除限制**——哪怕模型采用 $H_{\mathrm{KV}} = 1$ 的 MQA，只要序列长度 $S$ 足够长，依然可以自由扩展到 $P = 64$ 乃至数百张 GPU！
@@ -75,7 +79,7 @@ $$
 S_{\min} = P \cdot \frac{H_{\mathrm{KV}} \cdot b \cdot C_{\mathrm{eff}}}{H_Q \cdot B_{\mathrm{link}}}
 $$ {#eq-ch19-ring-smin}
 
-把 `Llama-3-70B`（$H_Q = 64, H_{\mathrm{KV}} = 8, b = 2\,\mathrm{B}$）、单卡有效 FlashAttention 算力 $C_{\mathrm{eff}} = 500\,\mathrm{TFLOPS}$ 与跨机 $400\,\mathrm{Gbps}$ RDMA 带宽 $B_{\mathrm{link}} = 50\,\mathrm{GB/s}$ 代入 @eq-ch19-ring-smin 做 `[解析估算]`：
+先别急着代数字，停下来看一眼 @eq-ch19-ring-smin 右边那个比值 $\frac{H_{\mathrm{KV}}}{H_Q}$：查询头越多，本地算得越重（越能掩盖网络）；键值头越少，每步沿环搬运的 KV 越轻（越容易被藏住）！把 `Llama-3-70B`（$H_Q = 64, H_{\mathrm{KV}} = 8, b = 2\,\mathrm{B}$）、单卡有效 FlashAttention 算力 $C_{\mathrm{eff}} = 500\,\mathrm{TFLOPS}$ 与跨机 $400\,\mathrm{Gbps}$ RDMA 带宽 $B_{\mathrm{link}} = 50\,\mathrm{GB/s}$ 代入 @eq-ch19-ring-smin 做 `[解析估算]`：
 
 $$
 \frac{S_{\min}}{P} = \frac{8 \times 2 \times 5 \times 10^{14}}{64 \times 5 \times 10^{10}} = \mathbf{2{,}500\;\text{词元/卡}}
@@ -109,9 +113,19 @@ $$ {#eq-ch19-zigzag-proof}
 
 自变量 $r$ 在加号两边被一正一负精确抵消！无论你是第 $0$ 号卡（拿着最轻的 $0$ 号块与最重的 $2P - 1$ 号块），还是正中间的卡（拿着两块中等重量的中部块），**全集群每一张 GPU 承担的因果注意力 FLOPs 严格分毫不差、绝对相等**，木桶失衡度瞬间从 $1.875\times$ 归零至完美的 **$1.000\times$**！
 
+::: {.callout-note title="动手算一算：4 张 GPU（8 块切分）亲手核验连续切分 vs Zig-Zag 负载"}
+取 $P = 4$ 张卡，把完整序列切成 $2P = 8$ 个微块（编号 $0, 1, \dots, 7$），第 $c$ 块的因果计算面积为 $c + 0.5$，依次为 $[0.5,\, 1.5,\, 2.5,\, 3.5,\, 4.5,\, 5.5,\, 6.5,\, 7.5]$（总面积 $32$，理想均值每卡 $8.0$）：
+
+按**朴素连续切分**，四张卡依次领走 $\{0,1\}, \{2,3\}, \{4,5\}, \{6,7\}$，面积分别为 $2.0,\, 6.0,\, 10.0,\, \mathbf{14.0}$——GPU 3 要干 GPU 0 足足 $7$ 倍的活（失衡度 $14.0 / 8.0 = 1.75\times$）。改按 **Zig-Zag 首尾配对**，四张卡领走 $\{0,7\}, \{1,6\}, \{2,5\}, \{3,4\}$，面积依次为 $0.5 + 7.5 = \mathbf{8.0}$、$1.5 + 6.5 = \mathbf{8.0}$、$2.5 + 5.5 = \mathbf{8.0}$、$3.5 + 4.5 = \mathbf{8.0}$——四张卡严丝合缝同时完工！
+:::
+
 ![因果掩码负载均衡（P=4，8 块切分）：连续切分（失衡 1.75x）vs Zig-Zag 对称切分（1.00x）](../assets/figures/ch19-zigzag-load-balance.svg){#fig-ch19-zigzag}
 
 更进一步，结合本节与第 @sec-ch19-ulysses 节的互补特性，工业界前沿框架（如 **USP: Unified Sequence Parallelism**, @fang2024usp）将两者融合成了终极的**二维混合上下文并行**：在一台 8 卡 NVLink 服务器内部开启 **Ulysses**（利用超高机内带宽迅速完成 `All-to-All` 且刚好不超过 $H_{\mathrm{KV}} = 8$ 上限），而在跨服务器节点之间则套上一层 **Zig-Zag Ring Attention**（把跨机通信转化为单向 P2P 环并与计算 $100\%$ 异步重叠），同时吃满机内带宽与跨机无限扩展红利！
+
+::: {.callout-warning title="常见误区：以为 Ring Attention 同样适用于超长上下文的 Decode 逐字解码阶段"}
+请务必区分 Prefill 与 Decode 的算术强度差异：Ring Attention 之所以能把跨机 KV 传递彻底藏在计算背后，全靠 Prefill 阶段单卡局部计算量按 $O((S/P)^2)$ 平方级增长（@eq-ch19-ring-smin）。一旦进入 **Decode 阶段**，每步新生成的 Query 长度骤降为 $1$，计算量退化为极小的线性扫描，远不足以掩盖跨机环传海量历史 KV 的网络开销！因此在超长上下文 Decode 中，历史 KV 仍留在各自负责的卡上不动，转而把极其微小的单步 Query 广播给各卡，每张卡在本地就地算完分片注意力与局部 $\mathrm{LSE}$，最后只跨卡归约极小的 $[1, d_h]$ 局部输出（即分布式版本的第 @sec-ch08 章 **FlashDecoding**）——“让小 Query 去找大 KV，绝不搬动百万词元的历史 KV”。
+:::
 
 ---
 
@@ -144,6 +158,12 @@ $$ {#eq-ch19-zigzag-proof}
 : `Llama-3-70B`（$1\mathrm{M}$ 词元单层 Prefill，$400\,\mathrm{Gbps}$ RDMA，$500\,\mathrm{TFLOPS}$）下 Ulysses 与 Zig-Zag Ring Attention 扩展性对照（`scripts/m4_distributed_sim.py` `[解析估算]`） {#tbl-ch19-scaling}
 
 观察 @tbl-ch19-scaling 中两条演化曲线的交错之美：随着 $P$ 从 $2$ 增至 $64$，Ulysses 虽然每卡总通信量持续下降（从 $9.66\,\mathrm{GB}$ 降至 $1.06\,\mathrm{GB}$），但在 $P > 8$ 时即触发 GQA KV 复制且 `All-to-All` 同步难以与注意力完全重叠；而 Ring Attention 虽然每卡总环绕流量收敛在 $\approx 4.23\,\mathrm{GB}$（即单层 $1\mathrm{M}$ 词元 KV 总大小 $4.29\,\mathrm{GB}$ 的 $(P-1)/P$），却借由单向 P2P 异步流水与 $O((S/P)^2)$ 计算优势，即使在 $P = 64$ 张卡上单步计算（$8.80\,\mathrm{ms}$）依然远超单步通信（$1.34\,\mathrm{ms}$），实现 **100% 通信隐藏**，把原本单机难以企及的百万词元长上下文 Prefill 平滑拆解到了多机集群之上！
+
+::: {.callout-note collapse="true" title="停下来想一想 19.1：Zig-Zag 把 0 号块和 7 号块硬拼到同一张卡上，位置顺序全打乱了，为什么因果注意力依然 100% 精确？（点击展开解析）"}
+在 Zig-Zag 切分下，GPU 0 手里同时攥着整篇文档最开头的 $0$ 号块与最末尾的 $7$ 号块。把原本不连续的两段拼在一起算局部注意力，不会把词元的相对位置关系和先后因果关系全搞乱吗？
+
+**解析**：绝对不会，因为 Transformer 自注意力本身是**置换等变（Permutation-Equivariant）**的——它压根不靠“物理张量在内存里挨在一起”来判断先后顺序，而是完全依赖两份显式元数据：第一是 **RoPE 原始位置编号**（每个词元在切分前就按真实文档坐标 $0, 1, \dots, S-1$ 完成了旋转编码）；第二是**基于原始坐标的因果掩码**（计算任意查询块 $Q_a$ 与键值块 $K_b$ 的局部注意力时，只要 $b > a$ 就整块跳过，$b < a$ 就做全连接无掩码计算，$b = a$ 就套用标准下三角掩码）。配合满足交换律与结合律的 Online Softmax 归约，无论 KV 块按什么顺序转到哪张卡上，最终结果与单卡顺序计算严格等价！
+:::
 
 ---
 

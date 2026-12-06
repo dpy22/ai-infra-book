@@ -1,83 +1,183 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="780" height="420" viewBox="0 0 780 420" role="img" aria-label="单张 80 GiB H100 显存四部分全景账本对比">
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="420" viewBox="0 0 780 420" role="img" aria-label="单张 80 GiB H100 显存四部分全景账本对比" shape-rendering="geometricPrecision">
   <title>单张 80 GiB H100 显存四部分全景账本对比</title>
   <defs>
     <style>
-      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
-      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
-      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
-      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
-      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
-      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
-      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
     </style>
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
     <pattern id="kvHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="8" height="8" fill="#dbeafe"/>
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#60a5fa" stroke-width="2"/>
+      <rect width="8" height="8" fill="#dde8f5"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#5c88bd" stroke-width="2"/>
     </pattern>
     <pattern id="actHatch" width="6" height="6" patternUnits="userSpaceOnUse">
-      <rect width="6" height="6" fill="#fef3c7"/>
-      <circle cx="3" cy="3" r="1.2" fill="#d97706"/>
+      <rect width="6" height="6" fill="#f9efd9"/>
+      <circle cx="3" cy="3" r="1.2" fill="#b57418"/>
     </pattern>
     <pattern id="oomHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-      <rect width="8" height="8" fill="#fee2e2"/>
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#dc2626" stroke-width="2.2"/>
+      <rect width="8" height="8" fill="#f8e5e1"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b83b2a" stroke-width="2.2"/>
     </pattern>
   </defs>
-  <rect x="1" y="1" width="778" height="418" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <rect x="1" y="1" width="778" height="418" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 770,1.6 Q 778.4,1.6 778.4,10 L 778.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 770,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 778.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
   <text x="32" y="34" class="title">单张 80 GiB H100 显存四部分全景账本（gpu_memory_utilization = 0.90）</text>
   <text x="32" y="54" class="subtitle">[解析估算] 对比 Qwen2.5-7B (FP16)、Llama-3-70B (W4A16) 与 Llama-3-70B (FP16 单卡溢出)</text>
-  <line x1="176.0" y1="100" x2="176.0" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="176.0" y1="100" x2="176.0" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="176.0" y="344" text-anchor="middle" class="tick">0 GiB</text>
-  <line x1="253.5" y1="100" x2="253.5" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="253.5" y1="100" x2="253.5" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="253.5" y="344" text-anchor="middle" class="tick">20 GiB</text>
-  <line x1="331.0" y1="100" x2="331.0" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="331.0" y1="100" x2="331.0" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="331.0" y="344" text-anchor="middle" class="tick">40 GiB</text>
-  <line x1="408.6" y1="100" x2="408.6" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="408.6" y1="100" x2="408.6" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="408.6" y="344" text-anchor="middle" class="tick">60 GiB</text>
-  <line x1="486.1" y1="100" x2="486.1" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="486.1" y1="100" x2="486.1" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="486.1" y="344" text-anchor="middle" class="tick">80 GiB</text>
-  <line x1="563.6" y1="100" x2="563.6" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="563.6" y1="100" x2="563.6" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="563.6" y="344" text-anchor="middle" class="tick">100 GiB</text>
-  <line x1="641.1" y1="100" x2="641.1" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="641.1" y1="100" x2="641.1" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="641.1" y="344" text-anchor="middle" class="tick">120 GiB</text>
-  <line x1="718.6" y1="100" x2="718.6" y2="326" stroke="#e2e8f0" stroke-width="1"/>
+  <line x1="718.6" y1="100" x2="718.6" y2="326" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2.5,3" stroke-opacity="0.88"/>
   <text x="718.6" y="344" text-anchor="middle" class="tick">140 GiB</text>
-  <line x1="486.1" y1="92" x2="486.1" y2="330" stroke="#b45309" stroke-width="2" stroke-dasharray="6,4"/>
-  <text x="486.1" y="88" text-anchor="middle" class="label-bold" fill="#b45309">80 GiB 物理显存红线</text>
+  <line x1="486.1" y1="92" x2="486.1" y2="330" stroke="#945c12" stroke-width="2" stroke-dasharray="6,4"/>
+  <text x="486.1" y="88" text-anchor="middle" class="label-bold" fill="#945c12">80 GiB 物理显存红线</text>
   <text x="164" y="132" text-anchor="end" class="label-bold">Qwen2.5-7B (FP16)</text>
   <text x="164" y="149" text-anchor="end" class="label-muted">4K 并发上限 ≈ 246 条</text>
-  <rect x="176.0" y="110" width="54.9" height="48" fill="#1e3a8a" stroke="#334155" stroke-width="1"/>
-  <text x="203.5" y="138.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#ffffff">14.2</text>
-  <rect x="230.9" y="110" width="209.3" height="48" fill="url(#kvHatch)" stroke="#334155" stroke-width="1"/>
-  <text x="335.6" y="138.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#0f172a">KV 池 54.0 GiB</text>
-  <rect x="440.2" y="110" width="14.8" height="48" fill="url(#actHatch)" stroke="#334155" stroke-width="1"/>
-  <rect x="455.1" y="110" width="31.0" height="48" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-  <text x="470.6" y="138.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#0f172a">8</text>
+  <rect x="176.0" y="110" width="54.9" height="48" fill="url(#ed-bar-navy)" stroke="#3d4756" stroke-width="1"/>
+  <text x="203.5" y="138.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#ffffff">14.2</text>
+  <rect x="230.9" y="110" width="209.3" height="48" fill="url(#kvHatch)" stroke="#3d4756" stroke-width="1"/>
+  <text x="335.6" y="138.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#181c24">KV 池 54.0 GiB</text>
+  <rect x="440.2" y="110" width="14.8" height="48" fill="url(#actHatch)" stroke="#3d4756" stroke-width="1"/>
+  <rect x="455.1" y="110" width="31.0" height="48" fill="#d4d0c7" stroke="#3d4756" stroke-width="1"/>
+  <text x="470.6" y="138.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#181c24">8</text>
   <text x="164" y="206" text-anchor="end" class="label-bold">Llama-3-70B (W4A16)</text>
   <text x="164" y="223" text-anchor="end" class="label-muted">4K 并发上限 ≈ 25 条</text>
-  <rect x="176.0" y="184" width="135.9" height="48" fill="#1e3a8a" stroke="#334155" stroke-width="1"/>
-  <text x="243.9" y="212.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#ffffff">35.1</text>
-  <rect x="311.9" y="184" width="124.0" height="48" fill="url(#kvHatch)" stroke="#334155" stroke-width="1"/>
-  <text x="373.9" y="212.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#0f172a">KV 池 32.0 GiB</text>
-  <rect x="435.9" y="184" width="19.2" height="48" fill="url(#actHatch)" stroke="#334155" stroke-width="1"/>
-  <rect x="455.1" y="184" width="31.0" height="48" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
-  <text x="470.6" y="212.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#0f172a">8</text>
+  <rect x="176.0" y="184" width="135.9" height="48" fill="url(#ed-bar-navy)" stroke="#3d4756" stroke-width="1"/>
+  <text x="243.9" y="212.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#ffffff">35.1</text>
+  <rect x="311.9" y="184" width="124.0" height="48" fill="url(#kvHatch)" stroke="#3d4756" stroke-width="1"/>
+  <text x="373.9" y="212.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#181c24">KV 池 32.0 GiB</text>
+  <rect x="435.9" y="184" width="19.2" height="48" fill="url(#actHatch)" stroke="#3d4756" stroke-width="1"/>
+  <rect x="455.1" y="184" width="31.0" height="48" fill="#d4d0c7" stroke="#3d4756" stroke-width="1"/>
+  <text x="470.6" y="212.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#181c24">8</text>
   <text x="164" y="280" text-anchor="end" class="label-bold">Llama-3-70B (FP16)</text>
   <text x="164" y="297" text-anchor="end" class="label-muted">单卡 OOM（需量化或 TP）</text>
-  <rect x="176.0" y="258" width="310.1" height="48" fill="#1e3a8a" stroke="#334155" stroke-width="1"/>
-  <rect x="486.1" y="258" width="199.3" height="48" fill="url(#oomHatch)" stroke="#dc2626" stroke-width="1.4"/>
-  <text x="331.0" y="286.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">静态权重已填满 80 GiB</text>
-  <text x="585.7" y="286.0" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#991b1b">溢出 +51.4 GiB</text>
-  <rect x="32" y="368" width="16" height="14" fill="#1e3a8a" stroke="#334155" stroke-width="1"/>
+  <rect x="176.0" y="258" width="310.1" height="48" fill="url(#ed-bar-navy)" stroke="#3d4756" stroke-width="1"/>
+  <rect x="486.1" y="258" width="199.3" height="48" fill="url(#oomHatch)" stroke="#b83b2a" stroke-width="1.4"/>
+  <text x="331.0" y="286.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">静态权重已填满 80 GiB</text>
+  <text x="585.7" y="286.0" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11" font-weight="700" fill="#7d251b">溢出 +51.4 GiB</text>
+  <rect x="32" y="368" width="16" height="14" fill="url(#ed-bar-navy)" stroke="#3d4756" stroke-width="1"/>
   <text x="53" y="379" class="label">① 静态模型权重</text>
-  <rect x="154" y="368" width="16" height="14" fill="url(#kvHatch)" stroke="#334155" stroke-width="1"/>
+  <rect x="154" y="368" width="16" height="14" fill="url(#kvHatch)" stroke="#3d4756" stroke-width="1"/>
   <text x="175" y="379" class="label">② 动态 KV Cache 池</text>
-  <rect x="296" y="368" width="16" height="14" fill="url(#actHatch)" stroke="#334155" stroke-width="1"/>
+  <rect x="296" y="368" width="16" height="14" fill="url(#actHatch)" stroke="#3d4756" stroke-width="1"/>
   <text x="317" y="379" class="label">③ 激活与临时工作区</text>
-  <rect x="444" y="368" width="16" height="14" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+  <rect x="444" y="368" width="16" height="14" fill="#d4d0c7" stroke="#3d4756" stroke-width="1"/>
   <text x="465" y="379" class="label">④ CUDA 上下文与预留</text>
-  <rect x="600" y="368" width="16" height="14" fill="url(#oomHatch)" stroke="#334155" stroke-width="1"/>
+  <rect x="600" y="368" width="16" height="14" fill="url(#oomHatch)" stroke="#3d4756" stroke-width="1"/>
   <text x="621" y="379" class="label">超出物理显存 (OOM)</text>
 </svg>

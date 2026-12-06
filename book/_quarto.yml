@@ -5,12 +5,15 @@ project:
 book:
   title: "大模型推理系统：从第一性原理到大规模工程实践"
   subtitle: "面向零基础学习者与系统工程师的开源教材"
-  author: "Parker (inference-lab)"
+  author: "Peiyao Duan"
   date: "2026-12-06"
-  site-url: https://dpy22.github.io/ai-infra-book/
-  repo-url: https://github.com/dpy22/ai-infra-book
+  site-url: "https://dpy22.github.io/ai-infra-book/"
+  repo-url: "https://github.com/dpy22/ai-infra-book"
   repo-subdir: book
   repo-actions: [edit, issue]
+  page-footer:
+    left: "© 2026 Peiyao Duan · 仅限非商业用途（CC BY-NC-SA 4.0）"
+    right: "[在线版](https://dpy22.github.io/ai-infra-book/) · [GitHub](https://github.com/dpy22/ai-infra-book)"
   search: true
   reader-mode: true
   page-navigation: true
@@ -85,8 +88,6 @@ format:
     code-copy: true
     code-overflow: wrap
     html-math-method: mathjax
-    mermaid:
-      theme: neutral
     smooth-scroll: true
   pdf:
     documentclass: ctexbook

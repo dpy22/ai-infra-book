@@ -1,70 +1,169 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="480" viewBox="0 0 840 480" role="img" aria-label="PD 解耦 80 层串行传输与逐层算传重叠时间线对比">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="480" viewBox="0 0 840 480" role="img" aria-label="PD 解耦 80 层串行传输与逐层算传重叠时间线对比" shape-rendering="geometricPrecision">
   <title>PD 解耦 80 层串行传输与逐层算传重叠时间线对比</title>
   <defs>
     <style>
-      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
-      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
-      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
-      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
-      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
-      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
-      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
-      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
     </style>
-
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
   </defs>
-  <rect x="1" y="1" width="838" height="478" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <rect x="1" y="1" width="838" height="478" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 830,1.6 Q 838.4,1.6 838.4,10 L 838.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 830,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 838.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
   <text x="28" y="34" class="title">Llama-3-70B（10K 上下文，3.05 GiB KV）：80 层串行阻塞 vs 逐层算传重叠</text>
   <text x="28" y="54" class="subtitle">[离散仿真] 单层计算 2.00 ms（80 层 160 ms），单层 KV = 40.96 MB（400G 传 0.82 ms，100G 传 3.28 ms）</text>
-  <rect x="26" y="74" width="788" height="110" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="40" y="96" class="label-bold" fill="#be123c">A. 400 Gbps 串行阻塞（算完 80 层再打包发送）</text>
-  <text x="800" y="96" text-anchor="end" class="mono" fill="#be123c">总耗时 225.54 ms | 隐藏率 0.00%</text>
+  <rect x="26" y="74" width="788" height="110" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
+  <text x="40" y="96" class="label-bold" fill="#a63246">A. 400 Gbps 串行阻塞（算完 80 层再打包发送）</text>
+  <text x="800" y="96" text-anchor="end" class="mono" fill="#a63246">总耗时 225.54 ms | 隐藏率 0.00%</text>
   <text x="112" y="128" text-anchor="end" class="mono">Compute</text>
   <text x="112" y="162" text-anchor="end" class="mono">RDMA NIC</text>
-  <rect x="122.0" y="112" width="385.1" height="24" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <rect x="122.0" y="112" width="385.1" height="24" rx="3" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.2"/>
   <text x="314.6" y="128" text-anchor="middle" class="mono">L1 .. L80 Prefill 计算 (160.00 ms)</text>
-  <rect x="122.0" y="146" width="385.1" height="24" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-dasharray="3,2"/>
+  <rect x="122.0" y="146" width="385.1" height="24" rx="3" fill="#ffffff" stroke="#d4d0c7" stroke-dasharray="3,2"/>
   <text x="314.6" y="162" text-anchor="middle" class="label-muted">NIC 空等 (160 ms)</text>
-  <rect x="507.1" y="146" width="157.8" height="24" rx="3" fill="#fee2e2" stroke="#be123c" stroke-width="1.2"/>
-  <text x="586.0" y="162" text-anchor="middle" class="mono" fill="#9f1239">65.54 ms</text>
-  <rect x="26" y="198" width="788" height="110" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="40" y="220" class="label-bold" fill="#0f766e">B. 400 Gbps 逐层算传重叠（t_comm &lt;= t_comp，仅露末层尾延迟）</text>
-  <text x="800" y="220" text-anchor="end" class="mono" fill="#0f766e">总耗时 160.82 ms | 隐藏率 98.75%</text>
+  <rect x="507.1" y="146" width="157.8" height="24" rx="3" fill="url(#ed-tint-crimson)" stroke="#a63246" stroke-width="1.2"/>
+  <text x="586.0" y="162" text-anchor="middle" class="mono" fill="#822536">65.54 ms</text>
+  <rect x="26" y="198" width="788" height="110" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
+  <text x="40" y="220" class="label-bold" fill="#1d6f63">B. 400 Gbps 逐层算传重叠（t_comm &lt;= t_comp，仅露末层尾延迟）</text>
+  <text x="800" y="220" text-anchor="end" class="mono" fill="#1d6f63">总耗时 160.82 ms | 隐藏率 98.75%</text>
   <text x="112" y="252" text-anchor="end" class="mono">Compute</text>
   <text x="112" y="286" text-anchor="end" class="mono">RDMA NIC</text>
-  <rect x="122.0" y="236" width="385.1" height="24" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <rect x="122.0" y="236" width="385.1" height="24" rx="3" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.2"/>
   <text x="314.6" y="252" text-anchor="middle" class="mono">L1 .. L80 Prefill 计算 (160.00 ms)</text>
-  <rect x="126.8" y="270" width="382.3" height="24" rx="3" fill="#dcfce7" stroke="#0f766e" stroke-width="1.2"/>
-  <text x="318.0" y="286" text-anchor="middle" class="mono" fill="#065f46">异步逐层发送 L1..L79 (隐藏 64.72 ms) + L80</text>
-  <rect x="521.1" y="270" width="176" height="24" rx="4" fill="#ecfdf5" stroke="#0f766e" stroke-width="1"/>
-  <text x="609.1" y="286" text-anchor="middle" class="mono" fill="#065f46">仅暴露尾延迟 0.82 ms</text>
-  <rect x="26" y="322" width="788" height="110" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
-  <text x="40" y="344" class="label-bold" fill="#b45309">C. 100 Gbps 逐层重叠（t_comm &gt; t_comp，退化为带宽受限）</text>
-  <text x="800" y="344" text-anchor="end" class="mono" fill="#b45309">总耗时 264.14 ms | 隐藏率 60.27%</text>
+  <rect x="126.8" y="270" width="382.3" height="24" rx="3" fill="url(#ed-tint-teal)" stroke="#1d6f63" stroke-width="1.2"/>
+  <text x="318.0" y="286" text-anchor="middle" class="mono" fill="#185240">异步逐层发送 L1..L79 (隐藏 64.72 ms) + L80</text>
+  <rect x="521.1" y="270" width="176" height="24" rx="4" fill="#eef7f3" stroke="#1d6f63" stroke-width="1"/>
+  <text x="609.1" y="286" text-anchor="middle" class="mono" fill="#185240">仅暴露尾延迟 0.82 ms</text>
+  <rect x="26" y="322" width="788" height="110" rx="6" fill="#f7f6f2" stroke="#d4d0c7" stroke-width="1.2" filter="url(#ed-card-shadow)"/>
+  <text x="40" y="344" class="label-bold" fill="#945c12">C. 100 Gbps 逐层重叠（t_comm &gt; t_comp，退化为带宽受限）</text>
+  <text x="800" y="344" text-anchor="end" class="mono" fill="#945c12">总耗时 264.14 ms | 隐藏率 60.27%</text>
   <text x="112" y="376" text-anchor="end" class="mono">Compute</text>
   <text x="112" y="410" text-anchor="end" class="mono">RDMA NIC</text>
-  <rect x="122.0" y="360" width="385.1" height="24" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <rect x="122.0" y="360" width="385.1" height="24" rx="3" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.2"/>
   <text x="314.6" y="376" text-anchor="middle" class="mono">L1 .. L80 Prefill 计算 (160.00 ms)</text>
-  <rect x="126.8" y="394" width="380.3" height="24" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
-  <text x="317.0" y="410" text-anchor="middle" class="mono" fill="#92400e">与计算重叠段 (隐藏 158.00 ms)</text>
-  <rect x="507.1" y="394" width="250.7" height="24" rx="3" fill="#fee2e2" stroke="#be123c" stroke-width="1.2"/>
-  <text x="632.5" y="410" text-anchor="middle" class="mono" fill="#9f1239">暴露排队 104.14 ms</text>
-  <line x1="122.0" y1="448" x2="796.0" y2="448" stroke="#334155" stroke-width="1.4"/>
-  <line x1="122.0" y1="444" x2="122.0" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <rect x="126.8" y="394" width="380.3" height="24" rx="3" fill="url(#ed-tint-ochre)" stroke="#945c12" stroke-width="1.2"/>
+  <text x="317.0" y="410" text-anchor="middle" class="mono" fill="#75470d">与计算重叠段 (隐藏 158.00 ms)</text>
+  <rect x="507.1" y="394" width="250.7" height="24" rx="3" fill="url(#ed-tint-crimson)" stroke="#a63246" stroke-width="1.2"/>
+  <text x="632.5" y="410" text-anchor="middle" class="mono" fill="#822536">暴露排队 104.14 ms</text>
+  <line x1="122.0" y1="448" x2="796.0" y2="448" stroke="#3d4756" stroke-width="1.4"/>
+  <line x1="122.0" y1="444" x2="122.0" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="122.0" y="466" text-anchor="middle" class="tick">0 ms</text>
-  <line x1="218.3" y1="444" x2="218.3" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="218.3" y1="444" x2="218.3" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="218.3" y="466" text-anchor="middle" class="tick">40 ms</text>
-  <line x1="314.6" y1="444" x2="314.6" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="314.6" y1="444" x2="314.6" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="314.6" y="466" text-anchor="middle" class="tick">80 ms</text>
-  <line x1="410.9" y1="444" x2="410.9" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="410.9" y1="444" x2="410.9" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="410.9" y="466" text-anchor="middle" class="tick">120 ms</text>
-  <line x1="507.1" y1="444" x2="507.1" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="507.1" y1="444" x2="507.1" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="507.1" y="466" text-anchor="middle" class="tick">160 ms</text>
-  <line x1="603.4" y1="444" x2="603.4" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="603.4" y1="444" x2="603.4" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="603.4" y="466" text-anchor="middle" class="tick">200 ms</text>
-  <line x1="699.7" y1="444" x2="699.7" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="699.7" y1="444" x2="699.7" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="699.7" y="466" text-anchor="middle" class="tick">240 ms</text>
-  <line x1="796.0" y1="444" x2="796.0" y2="452" stroke="#334155" stroke-width="1.2"/>
+  <line x1="796.0" y1="444" x2="796.0" y2="452" stroke="#3d4756" stroke-width="1.2"/>
   <text x="796.0" y="466" text-anchor="middle" class="tick">280 ms</text>
 </svg>

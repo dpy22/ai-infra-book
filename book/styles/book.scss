@@ -1,24 +1,43 @@
 /*-- scss:defaults --*/
-$font-family-sans-serif: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-$font-family-monospace: "JetBrains Mono", "Fira Code", "Cascadia Mono", Consolas, monospace;
+$font-family-sans-serif: "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono", "SF Mono", "Fira Code", "Cascadia Mono", Consolas, monospace;
+
+/* Editorial Mermaid design tokens (synced with scripts/svg_theme.py) */
+$mermaid-bg-color: #faf9f5;
+$mermaid-node-bg-color: #ffffff;
+$mermaid-edge-color: #4a5568;
+$mermaid-node-fg-color: #181c24;
+$mermaid-fg-color: #181c24;
+$mermaid-fg-color--lighter: #525e70;
+$mermaid-fg-color--lightest: #eef4fa;
+$mermaid-label-bg-color: #faf9f5;
+$mermaid-font-family: $font-family-sans-serif;
 
 /*-- scss:rules --*/
 :root {
-  --book-accent: #1d4ed8;
-  --book-accent-soft: #eff6ff;
-  --book-border: #d1d5db;
-  --book-code-bg: #f8fafc;
+  --book-accent: #234e85;
+  --book-accent-warm: #c2552d;
+  --book-accent-soft: #eef4fa;
+  --book-paper: #faf9f5;
+  --book-border: #d8d4ca;
+  --book-code-bg: #f7f6f2;
+  --book-ink: #181c24;
+  --book-muted: #525e70;
 }
 
 [data-bs-theme="dark"] {
-  --book-accent: #60a5fa;
-  --book-accent-soft: #1e293b;
-  --book-border: #334155;
+  --book-accent: #6ea0dc;
+  --book-accent-warm: #e5825a;
+  --book-accent-soft: #1c293c;
+  --book-paper: #161b22;
+  --book-border: #30363d;
   --book-code-bg: #0f172a;
+  --book-ink: #e6edf3;
+  --book-muted: #9aa5b4;
 }
 
 body {
-  line-height: 1.82;
+  line-height: 1.84;
   letter-spacing: 0.01em;
 }
 
@@ -29,11 +48,12 @@ main.content li {
 
 h1, h2, h3, h4 {
   font-weight: 700;
-  margin-top: 1.65rem;
+  margin-top: 1.7rem;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  padding-bottom: 0.3rem;
+  padding-bottom: 0.35rem;
   border-bottom: 1px solid var(--book-border);
 }
 
@@ -43,14 +63,14 @@ pre code {
 }
 
 div.sourceCode {
-  border-radius: 6px;
+  border-radius: 8px;
   border: 1px solid var(--book-border);
 }
 
 table {
   font-size: 0.94rem;
-  margin-top: 1.1rem;
-  margin-bottom: 1.3rem;
+  margin-top: 1.15rem;
+  margin-bottom: 1.35rem;
 }
 
 th {
@@ -58,10 +78,11 @@ th {
   white-space: nowrap;
 }
 
+/* Editorial Callouts */
 .callout {
-  border-radius: 6px;
-  margin-top: 1.15rem;
-  margin-bottom: 1.15rem;
+  border-radius: 8px;
+  margin-top: 1.2rem;
+  margin-bottom: 1.2rem;
 }
 
 .callout.callout-style-default .callout-header {
@@ -73,30 +94,189 @@ th {
 }
 
 .callout-note {
-  border-left-color: #2563eb !important;
+  border-left-color: #2b5c99 !important;
 }
 
 .callout-warning {
-  border-left-color: #d97706 !important;
+  border-left-color: #c2552d !important;
 }
 
 .callout-important {
-  border-left-color: #0f766e !important;
+  border-left-color: #1d6f63 !important;
 }
 
-/* 可折叠随堂小测醒目提示 */
 .callout[data-collapse="true"] .callout-header {
   cursor: pointer;
 }
 
-/* 证据分级徽章样式 */
+/* Publication-Grade Vector Figures (SVG Plates) */
+figure.quarto-float,
+div.quarto-figure {
+  margin: 1.65rem auto;
+  text-align: center;
+}
+
+figure.quarto-float img[src$=".svg"],
+div.quarto-figure img[src$=".svg"],
+p > img[src$=".svg"] {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(24, 28, 36, 0.06), 0 1px 2px rgba(24, 28, 36, 0.04);
+  transition: box-shadow 0.2s ease;
+}
+
+[data-bs-theme="dark"] figure.quarto-float img[src$=".svg"],
+[data-bs-theme="dark"] div.quarto-figure img[src$=".svg"],
+[data-bs-theme="dark"] p > img[src$=".svg"] {
+  padding: 6px;
+  background-color: #f7f6f1;
+  border: 1px solid #3c4450;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.38);
+  filter: brightness(0.95) contrast(1.02);
+}
+
+figcaption,
+.quarto-float-caption {
+  margin-top: 0.65rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--book-muted);
+}
+
+/* Editorial Mermaid Diagram Containers */
+.cell-output-display .mermaid,
+div.mermaid {
+  margin: 1.5rem auto;
+  padding: 1.15rem 1.25rem;
+  background-color: #faf9f5;
+  color: #181c24;
+  border: 1px solid #d8d4ca;
+  border-top: 3px solid #234e85;
+  border-radius: 10px;
+  box-shadow: 0 2px 8px rgba(24, 28, 36, 0.05);
+  overflow-x: auto;
+  text-align: center;
+  --mermaid-bg-color: #faf9f5;
+  --mermaid-node-bg-color: #ffffff;
+  --mermaid-node-fg-color: #181c24;
+  --mermaid-fg-color: #181c24;
+  --mermaid-edge-color: #4a5568;
+  --mermaid-label-bg-color: #faf9f5;
+}
+
+[data-bs-theme="dark"] .cell-output-display .mermaid,
+[data-bs-theme="dark"] div.mermaid {
+  background-color: #f6f5f0;
+  color: #181c24;
+  border-color: #3c4450;
+  border-top-color: #6ea0dc;
+  filter: brightness(0.95);
+  --mermaid-bg-color: #f6f5f0;
+  --mermaid-node-bg-color: #ffffff;
+  --mermaid-node-fg-color: #181c24;
+  --mermaid-fg-color: #181c24;
+  --mermaid-edge-color: #4a5568;
+  --mermaid-label-bg-color: #f6f5f0;
+}
+
+.mermaid svg {
+  max-width: 100%;
+  height: auto;
+  font-family: "Inter", "Noto Sans SC", "PingFang SC", sans-serif !important;
+}
+
+/* Guarantee crisp dark-ink legibility inside warm-paper Mermaid plates in BOTH light & dark mode */
+.mermaid .nodeLabel,
+.mermaid .nodeLabel p,
+.mermaid .nodeLabel span,
+.mermaid .node text,
+.mermaid .node tspan,
+.mermaid .label,
+.mermaid .label foreignObject div,
+.mermaid .label foreignObject span,
+.mermaid .label foreignObject p,
+.mermaid .cluster-label,
+.mermaid .cluster-label span,
+.mermaid .cluster-label p,
+.mermaid .stateLabel text,
+.mermaid .statediagram-state .nodeLabel {
+  color: #181c24 !important;
+  fill: #181c24 !important;
+}
+
+/* Editorial node defaults without clobbering diagram-specific inline `style` highlights */
+.mermaid .node rect:not([style*="fill"]),
+.mermaid .node polygon:not([style*="fill"]),
+.mermaid .node circle:not([style*="fill"]),
+.mermaid .node path:not([style*="fill"]),
+.mermaid .statediagram-state rect.basic:not([style*="fill"]) {
+  fill: #ffffff !important;
+}
+
+.mermaid .node rect:not([style*="stroke"]),
+.mermaid .node polygon:not([style*="stroke"]),
+.mermaid .node circle:not([style*="stroke"]),
+.mermaid .node path:not([style*="stroke"]),
+.mermaid .statediagram-state rect.basic:not([style*="stroke"]) {
+  stroke: #234e85 !important;
+  stroke-width: 1.4px !important;
+}
+
+.mermaid .node rect,
+.mermaid .statediagram-state rect.basic {
+  rx: 6px;
+  ry: 6px;
+}
+
+.mermaid .cluster rect:not([style*="fill"]),
+.mermaid .statediagram-cluster rect.outer:not([style*="fill"]) {
+  fill: #eef4fa !important;
+  stroke: #b5c9e0 !important;
+  stroke-width: 1.2px !important;
+  rx: 8px;
+  ry: 8px;
+}
+
+.mermaid .edgePath .path,
+.mermaid .flowchart-link,
+.mermaid .transition {
+  stroke: #4a5568 !important;
+  stroke-width: 1.5px !important;
+}
+
+.mermaid .arrowheadPath,
+.mermaid marker path {
+  fill: #4a5568 !important;
+  stroke: #4a5568 !important;
+}
+
+.mermaid .edgeLabel,
+.mermaid .edgeLabel rect,
+.mermaid .edgeLabel span,
+.mermaid .edgeLabel p {
+  background-color: #faf9f5 !important;
+  fill: #faf9f5 !important;
+  color: #3d4756 !important;
+  font-size: 0.85rem !important;
+}
+
+.mermaid .edgeLabel text,
+.mermaid .edgeLabel tspan {
+  fill: #3d4756 !important;
+}
+
+/* Evidence Classification Tag */
 .evidence-tag {
   display: inline-block;
-  padding: 0.1rem 0.45rem;
+  padding: 0.1rem 0.48rem;
   border-radius: 4px;
   font-size: 0.82rem;
   font-weight: 600;
   background-color: var(--book-accent-soft);
   color: var(--book-accent);
   border: 1px solid var(--book-border);
+  letter-spacing: 0.01em;
 }
