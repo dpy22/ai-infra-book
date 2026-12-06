@@ -75,6 +75,9 @@ async function renderDiagram() {
         useMaxWidth: true,
         htmlLabels: true,
         curve: 'basis',
+        padding: 16,
+        nodeSpacing: 36,
+        rankSpacing: 44,
       },
     })
     const code = decodeBase64Utf8(props.codeB64)

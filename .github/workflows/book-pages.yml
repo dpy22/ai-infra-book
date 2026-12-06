@@ -41,7 +41,7 @@ jobs:
           cache: "npm"
 
       - name: Validate book structure and editorial style
-        run: python3 scripts/validate_book.py book
+        run: python3 scripts/validate_book.py
 
       - name: Install VitePress dependencies
         run: npm ci
