@@ -3,6 +3,20 @@ book/_book/
 book/.quarto/
 book/_freeze/
 
+# Compiled PDF artifacts
+dist/
+
+# VitePress generated pages & Node dependencies
+node_modules/
+site/index.md
+site/preface.md
+site/chapters/
+site/appendices/
+site/public/
+site/.vitepress/sidebar.generated.json
+site/.vitepress/dist/
+site/.vitepress/cache/
+
 # Python caches
 __pycache__/
 *.py[cod]

@@ -161,7 +161,7 @@ flowchart TB
 
 ## 真实 GPU 实测：前缀缓存提速与 $192 = 3 \times 64$ 块对齐验证 {#sec-ch07-experiment}
 
-为了亲眼验证 PagedAttention 块级前缀缓存在真实硅片上的加速效果与块对齐边界，我们在本机 NVIDIA GeForce RTX 4070 Laptop GPU（$8\,\mathrm{GiB}$ GDDR6，$256\,\mathrm{GB/s}$ 带宽）上启动开启自动前缀缓存的 vLLM 引擎，加载固定版本的 `Qwen2.5-0.5B-Instruct`（FP16），执行仓库公开命令 `make bench-cache-gpu`。实验构造了一段长达 $381$ 字符的公共系统提示词，紧接两条互不相同的用户提问：第一条请求作为冷启动（Cache Miss）首次计算并沉淀公共前缀 KV；第二条请求紧随其后，测试热命中（Prefix Hit）时的首字延迟变化，并同步抓取引擎暴露的 Prometheus `/metrics` 内部计数器。
+为了亲眼验证 PagedAttention 块级前缀缓存在真实硅片上的加速效果与块对齐边界，我们在 NVIDIA GeForce RTX 4070 Laptop GPU（$8\,\mathrm{GiB}$ GDDR6，$256\,\mathrm{GB/s}$ 带宽）上启动开启自动前缀缓存的 vLLM 引擎，加载固定版本的 `Qwen2.5-0.5B-Instruct`（FP16），执行受控冷热前缀基准对比。实验构造了一段长达 $381$ 字符的公共系统提示词，紧接两条互不相同的用户提问：第一条请求作为冷启动（Cache Miss）首次计算并沉淀公共前缀 KV；第二条请求紧随其后，测试热命中（Prefix Hit）时的首字延迟变化，并同步抓取引擎暴露的 Prometheus `/metrics` 内部计数器。
 
 <span class="evidence-tag">[真实 GPU 实测]</span> 冷启动与前缀缓存热命中的实测延迟与解码速率汇总于 @tbl-ch07-prefix-real。
 
@@ -171,7 +171,7 @@ flowchart TB
 | **字间延迟中位数（Median ITL）** | $17.87\,\mathrm{ms}$ | $14.03\,\mathrm{ms}$ | 同属显存带宽与框架主导的稳定解码区间 |
 | **解码输出速率** | $41.56\text{ tokens/s}$ | $55.17\text{ tokens/s}$ | 处于稳定单序列高效输出区间 |
 
-: RTX 4070 Laptop 上 `Qwen2.5-0.5B-Instruct`（FP16）PagedAttention 前缀缓存冷热实测对照（`make bench-cache-gpu`） {#tbl-ch07-prefix-real}
+: RTX 4070 Laptop 上 `Qwen2.5-0.5B-Instruct`（FP16）PagedAttention 前缀缓存冷热实测对照 {#tbl-ch07-prefix-real}
 
 对比冷热两轮测试，热请求的 TTFT 从 $132.38\,\mathrm{ms}$ 骤降至 **$80.78\,\mathrm{ms}$**，直接省去了 $39.0\%$ 的首字等待时间，实现 **$1.64\times$** 的首字加速！如果把公共系统提示词从几百字符拉长到生产环境常见的 $4{,}000 \sim 8{,}000$ 词元，由于省去的是占绝大多数比例的二次方注意力与巨幅线性投影计算，TTFT 降幅更会一路攀升至 $70\% \sim 90\%$ 以上。
 

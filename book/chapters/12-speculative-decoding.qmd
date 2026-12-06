@@ -147,7 +147,7 @@ $$ {#eq-ch12-speedup}
 
 ## `[真实 GPU 实测]`：消费卡 0.5B 任务敏感度对照与系统开销反思 {#sec-ch12-gpu-benchmark}
 
-理论推导再完美，也必须接受真实芯片与真实推理引擎的冷酷拷问。本节完整呈现我们在配套仓库受控硬件平台上通过 `scripts/bench_speculative_comparison.py` 采集的真实端到端基准数据（沿用原第 3 讲实测证据，全部标注证据分级，严禁外推编造）。
+理论推导再完美，也必须接受真实芯片与真实推理引擎的冷酷拷问。本节完整呈现我们在受控硬件平台上采集的真实端到端基准数据（全部标注证据分级，不做外推编造）。
 
 <span class="evidence-tag">[真实 GPU 实测]</span> 实验硬件为 **NVIDIA GeForce RTX 4070 Laptop（8 GB 物理显存）**，底座模型采用全书教学实操标本 **`Qwen2.5-0.5B-Instruct`**（FP16 精度），推理引擎为 vLLM，投机方案采用零神经网络开销的 **Prompt Lookup / N-gram 规则提议器（草稿窗口 $K = 3$，匹配长度 $2 \sim 4$）**，在严格控制固定温度 `temperature = 0.0` 与种子 `seed = 42` 下对比两组性格截然相反的下游任务：任务一是**Python 单元测试代码补全**（需自主构思变量名与断言逻辑，输出发散度高），任务二是**长文本原文原句精准摘录**（答案词元几乎 $100\%$ 复现于输入前缀）。真实采集的延迟、吞吐与加速比汇总于 @tbl-ch12-gpu-bench。
 
@@ -158,7 +158,7 @@ $$ {#eq-ch12-speedup}
 | **原文摘录 / 原生基线 Baseline** | $60.85\,\mathrm{ms}$ | $13.75\,\mathrm{ms}$ | $0.9707\,\mathrm{s}$ | $1.0316\,\mathrm{s}$ | **$1.00\times$** |
 | **原文摘录 / 投机采样 ($K=3$)** | **$54.40\,\mathrm{ms}$** | **$12.93\,\mathrm{ms}$** | **$0.3923\,\mathrm{s}$** | **$0.4467\,\mathrm{s}$** | **$2.31\times$** |
 
-: `[真实 GPU 实测]` RTX 4070 Laptop 上 `Qwen2.5-0.5B-Instruct` 开启 N-gram 投机采样（$K=3$）的端到端性能对照（`scripts/bench_speculative_comparison.py`） {#tbl-ch12-gpu-bench}
+: `[真实 GPU 实测]` RTX 4070 Laptop 上 `Qwen2.5-0.5B-Instruct` 开启 N-gram 投机采样（$K=3$）的端到端性能对照 {#tbl-ch12-gpu-bench}
 
 通过 vLLM 暴露的底层 Prometheus 监控探针（`/metrics`），我们进一步抓出了引擎内部的真实投机运行账本：在两项任务的合计测试中，提议器共触发 $77$ 次草稿窗口、累计生成 **$231$ 个草稿词元**（$77 \times 3$），大模型共正式采纳 **$43$ 个草稿词元**，综合平均草稿采纳率为 $\alpha_{\mathrm{emp}} = 43 / 231 \approx \mathbf{18.61\%}$，综合平均接受长度为 $\mathrm{MAL} = 1 + 43 / 77 \approx \mathbf{1.56\text{ tokens/step}}$。而在高重合的任务二（原文摘录）中，SSE 流式分块回调次数从原生基线的 $64$ 次骤降至 **$24$ 次**——大量词元成批一次性吐出，将纯解码耗时从 $0.9707\,\mathrm{s}$ 斩至 **$0.3923\,\mathrm{s}$（纯解码提速 $2.47\times$，端到端提速 $2.31\times$）**！
 

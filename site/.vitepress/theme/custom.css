@@ -1,0 +1,192 @@
+:root {
+  --vp-c-brand-1: #234e85;
+  --vp-c-brand-2: #1c3f6e;
+  --vp-c-brand-3: #2c5fa1;
+  --vp-c-brand-soft: rgba(35, 78, 133, 0.12);
+
+  --vp-font-family-base:
+    "Inter", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    sans-serif;
+  --vp-font-family-mono:
+    "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+
+  --vp-layout-max-width: 1440px;
+}
+
+.dark {
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #93c5fd;
+  --vp-c-brand-3: #3b82f6;
+  --vp-c-brand-soft: rgba(96, 165, 250, 0.14);
+}
+
+/* Comfortable book-like reading measure & vertical rhythm */
+.VPDoc .container {
+  max-width: 100%;
+}
+
+.vp-doc {
+  font-size: 16.5px;
+  line-height: 1.82;
+  letter-spacing: 0.01em;
+}
+
+.vp-doc h1 {
+  font-size: 2rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  margin-bottom: 1.4rem;
+}
+
+.vp-doc h2 {
+  font-size: 1.45rem;
+  margin-top: 2.6rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc h3 {
+  font-size: 1.18rem;
+  margin-top: 1.8rem;
+}
+
+.vp-doc p {
+  margin: 1.05rem 0;
+}
+
+/* Evidence classification pills ([真实 GPU 实测], [数值验证], [离散仿真], [解析估算]) */
+.evidence-tag {
+  display: inline-block;
+  padding: 0.14em 0.58em;
+  margin-right: 0.35em;
+  font-size: 0.8em;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--vp-c-brand-1);
+  background-color: var(--vp-c-brand-soft);
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 30%, transparent);
+  border-radius: 5px;
+  vertical-align: 0.08em;
+}
+
+/* Editorial vector figure container */
+.book-figure {
+  margin: 2rem auto;
+  text-align: center;
+}
+
+.book-figure-frame {
+  background: #faf9f5;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  overflow-x: auto;
+}
+
+.dark .book-figure-frame {
+  border-color: #334155;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+}
+
+.book-figure-frame img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.book-mermaid-frame {
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  padding: 16px 12px;
+  overflow-x: auto;
+}
+
+.book-mermaid-frame svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.book-figure-caption {
+  margin-top: 0.65rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+}
+
+/* Tables with explicit captions */
+.book-table-wrap {
+  margin: 1.8rem 0;
+}
+
+.book-table-wrap table {
+  display: table;
+  width: 100%;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.book-table-caption {
+  margin-top: 0.55rem;
+  margin-bottom: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--vp-c-text-2);
+}
+
+/* MathJax SVG sizing & horizontal scroll on mobile */
+.eq-anchor {
+  position: relative;
+  top: -72px;
+  visibility: hidden;
+}
+
+.vp-doc mjx-container[jax="SVG"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25rem 0;
+}
+
+/* Collapsible Check Your Understanding & callout typography */
+.vp-doc .custom-block {
+  margin: 1.45rem 0;
+  border-radius: 8px;
+}
+
+.vp-doc .custom-block-title {
+  font-size: 0.96rem;
+  letter-spacing: 0.01em;
+}
+
+.vp-doc details.details {
+  margin: 1.35rem 0;
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 24%, transparent);
+  background-color: var(--vp-c-brand-soft);
+}
+
+.vp-doc details.details summary {
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+}
+
+/* Bibliography list polish */
+.book-refs {
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
+}
+
+.book-refs li {
+  margin: 0.45rem 0;
+}
+
+/* Subtle section highlight on anchor navigation */
+:target {
+  scroll-margin-top: 84px;
+}

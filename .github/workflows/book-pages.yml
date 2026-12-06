@@ -1,12 +1,15 @@
-name: Build and Deploy Book to GitHub Pages
+name: Build and Deploy Book Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: ["main"]
     paths:
       - "book/**"
+      - "site/.vitepress/**"
       - "scripts/validate_book.py"
+      - "scripts/build_vitepress_docs.py"
+      - "package.json"
+      - "package-lock.json"
       - ".github/workflows/book-pages.yml"
   workflow_dispatch:
 
@@ -21,31 +24,45 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate book structure and prose style
-        run: python3 scripts/validate_book.py
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: Set up Quarto
-        uses: quarto-dev/quarto-actions/setup@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
 
-      - name: Render Quarto Book (HTML)
-        run: quarto render book --to html
+      - name: Validate book structure and editorial style
+        run: python3 scripts/validate_book.py book
+
+      - name: Install VitePress dependencies
+        run: npm ci
+
+      - name: Generate VitePress documentation from book source
+        run: python3 scripts/build_vitepress_docs.py
+
+      - name: Build static VitePress site
+        run: npm run docs:build
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: book/_book
+          path: site/.vitepress/dist
 
   deploy:
-    needs: build
-    runs-on: ubuntu-22.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

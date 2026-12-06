@@ -230,7 +230,7 @@ $$ {#eq-ch04-kv-total}
 2. **★ 因果不变性思考**：如果在模型中把下三角因果掩码换成 BERT 那样的**双向全连接注意力（Bidirectional Attention，所有词互相可见）**，自回归解码时还能否直接缓存并复用历史词元的 Key 与 Value？请说明数学理由。
 3. **★★ 带宽上限与 KV 容量核算**：考虑全书标本模型 `Qwen2.5-7B-Instruct`（$P = 7.61\text{B}, L = 28, H_{\mathrm{KV}} = 4, d_h = 128$），采用 FP16 权重与 FP16 KV Cache，部署在一张带宽为 $1{,}008\,\mathrm{GB/s}$ 的 RTX 4090 显卡上。请计算：（a）单序列 Decode 仅搬运权重时的理论耗时下界 $t_{\mathrm{weight}}$（单位 $\mathrm{ms}$）与理论最高吐字速率；（b）每生成 1 个词元新增的 KV Cache 字节数（单位 $\mathrm{KiB}$）；（c）单条 $16\mathrm{K}$（$16{,}384$ Token）长对话占用的 KV Cache 显存（单位 $\mathrm{GiB}$）。
 4. **★★ GQA 压缩收益对比**：某团队计划从零训练一个 32 层、$d_{\mathrm{model}} = 4{,}096$、$H_Q = 32$、$d_h = 128$ 的开源模型，目标是在单张 80 GiB 显卡上支持高并发 $32\mathrm{K}$ 长上下文服务。假设扣除权重与系统预留后，留给 KV Cache 的显存池恰为 $40\,\mathrm{GiB}$（FP16）。请分别计算当注意力架构采用 **MHA（$H_{\mathrm{KV}}=32$）**、**GQA（$H_{\mathrm{KV}}=8$）** 与 **MQA（$H_{\mathrm{KV}}=1$）** 时，单条 32K 序列的 KV 体积，以及该 $40\,\mathrm{GiB}$ 缓存池最多能同时装下多少条完整的 32K 序列？
-5. **★★★ 长短上下文实测分析**：在有 GPU 的环境下运行 `make bench-gpu`（或查阅 `scripts/m1_roofline_memory_sim.py` 的解析输出），针对 `Qwen2.5-0.5B-Instruct` 估算当输入上下文从 $256$ Token 逐步增加到 $4{,}096$、$16{,}384$、$32{,}768$ Token 时，每步 Decode 读取的 KV Cache 字节数占总访存量（权重 + KV）的百分比，找出 KV 读取量首次超过模型权重 $25\%$ 的临界上下文长度。
+5. **★★★ 长短上下文访存占比分析**：运行 `python3 scripts/m1_roofline_memory_sim.py` 获取解析输出（或在自有 GPU 环境中实测流式推理延时），针对 `Qwen2.5-0.5B-Instruct` 估算当输入上下文从 $256$ Token 逐步增加到 $4{,}096$、$16{,}384$、$32{,}768$ Token 时，每步 Decode 读取的 KV Cache 字节数占总访存量（权重 + KV）的百分比，找出 KV 读取量首次超过模型权重 $25\%$ 的临界上下文长度。
 
 ---
 

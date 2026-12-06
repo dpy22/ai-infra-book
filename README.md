@@ -1,9 +1,9 @@
 # 《大模型推理系统：从第一性原理到大规模工程实践》
 
-> 面向零基础自学者与系统工程师的开源教材 —— 唯一作者：**Peiyao Duan**。从问题与直觉出发，借鉴 *OSTEP* / *CS:APP* / *DDIA* / *The Scaling Book* 叙事风格，以正式出版与 GitHub Pages 在线电子书为双轨目标。
+> 一本面向零基础自学者与系统工程师的开源中文教材。从真实推理困惑与物理直觉出发，借助小尺度数值微例、纯 Python 离散仿真与工业实测证据，贯通大模型推理从单卡请求生命周期到大规模生产集群的全栈工程链条。
 
-- **在线阅读（GitHub Pages）**：<https://dpy22.github.io/ai-infra-book/>
-- **配套实验、仿真脚本与真实 GPU 基准仓库**：<https://github.com/dpy22/inference-lab>
+- **在线阅读（GitHub Pages / VitePress）**：<https://dpy22.github.io/ai-infra-book/>
+- **配套教学脚本与 PDF 构建**：本仓库内置全书 17 份纯 Python 仿真/验证/SVG 绘图脚本与 XeLaTeX PDF 构建工具，可在个人电脑直接复现正文中的数值账本与架构插图。
 
 ---
 
@@ -18,20 +18,35 @@
 4. **第四篇：走向生产——现代推理系统工程与前沿负载（第 20–24 章）**
    确定性约束解码（FSM/XGrammar）、多模态（VLM）与长思维链（CoT）调度、大规模集群 KV-Aware 路由与分级缓存池、全链路 Profiling 与 SLA/Goodput 成本核算、四大工业级推理引擎（vLLM / SGLang / TensorRT-LLM / NVIDIA Dynamo）全景对比。
 5. **附录（A–D）**
-   数学符号表与三大贯通标本模型速查、配套实验复现指南、全部 24 章分级习题提示与解答、中英文专业术语索引。
+   数学符号表与三大贯通标本模型速查、配套教学与仿真脚本复现指南、全部 24 章分级习题提示与解答、中英文专业术语索引。
+
+---
+
+## 配套教学与仿真脚本（纯 Python）
+
+仓库 `scripts/` 目录完整收录了教材涉及的教学验证、离散事件仿真与 SVG 矢量图生成脚本，无需 GPU 集群即可运行：
+
+| 模块 | 代表脚本 | 验证内容 |
+| :--- | :--- | :--- |
+| 第一篇：硬件与基础原理 | `scripts/ch02_transformer_sim.py`、`scripts/m1_roofline_memory_sim.py` | Causal Mask 等价性、Roofline 拐点与 Prefill/Decode 访存账本 |
+| 第二篇：单卡调度与 Mini-vLLM | `scripts/m2_serving_kernels_sim.py`、`scripts/mini_vllm_demo.py` | 连续批处理、PagedAttention 块表分配、Prefix Cache 与 Mini-vLLM 调度 |
+| 第二篇：量化与投机采样 | `scripts/m3_quant_spec_sim.py`、`scripts/quant_micro_bench.py`、`scripts/mla_absorption_sim.py` | W4A16 分组量化、AWQ 显著通道缩放、投机采样期望与 MLA 矩阵吸收 |
+| 第三篇：分布式与并行架构 | `scripts/tp_toy_demo.py`、`scripts/moe_ep_sim.py`、`scripts/pd_pp_sim.py`、`scripts/m4_distributed_sim.py` | Megatron 列/行切分恒等式、MoE All-to-All、PD 分离与 PP 气泡曲线 |
+| 第四篇：生产服务仿真 | `scripts/m5_production_sim.py` | 泊松排队尾延迟、Goodput 帕累托曲线与全生命周期成本核算 |
+| 教材校验、配图与建站 | `scripts/validate_book.py`、`scripts/generate_m1_figures.py`–`m5`、`scripts/build_vitepress_docs.py`、`scripts/build_book_pdf.py` | 全书结构与文风检查、29 幅 SVG 矢量图生成、VitePress 站点转换与 PDF 编译 |
 
 ---
 
 ## 版权许可（仅限非商业用途）
 
-本项目由唯一作者 **Peiyao Duan** 独立创作与维护（详见 [LICENSE](LICENSE)）：
+本项目版权由 Peiyao Duan 持有（详见 [LICENSE](LICENSE)）：
 
-- **教材正文、SVG 矢量配图与教学资料**：采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)** 许可协议。读者可免费阅读、学习与非商业署名分享；**未经作者书面许可，禁止任何形式的商业使用**（包括但不限于商业出版、付费课程、付费训练营教材或付费知识专栏搬运）。
-- **配套校验脚本与代码**：仅限个人学习、学术研究与非商业教学使用，禁止未授权的商业集成与商业分发。
+- **教材正文、SVG 矢量配图与教学资料**：采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)** 许可协议。读者可免费阅读、学习与非商业署名分享；**未经事先书面授权，禁止任何形式的商业使用**（包括但不限于商业出版、付费课程、付费训练营教材或付费知识专栏搬运）。
+- **配套仿真脚本与验证工具**：仅限个人学习、学术研究与非商业教学使用，禁止未授权的商业集成与商业分发。
 
 ## 引用说明
 
-如果在学术论文、课程讲义、技术博客或工程文档中引用本书内容，欢迎注明唯一作者 **Peiyao Duan** 与出处（仓库根目录已配置标准 [CITATION.cff](CITATION.cff)，GitHub 页面可直接点击 **Cite this repository**）：
+如果在学术论文、课程讲义、技术博客或工程文档中引用本书内容，欢迎注明出处（仓库根目录提供标准 [CITATION.cff](CITATION.cff) 元数据）：
 
 - **GB/T 7714**：`Peiyao Duan. 大模型推理系统：从第一性原理到大规模工程实践 [EB/OL]. (2026). https://dpy22.github.io/ai-infra-book/.`
 - **APA**：`Duan, P. (2026). LLM Inference Systems: From First Principles to Large-Scale Engineering Practice [大模型推理系统：从第一性原理到大规模工程实践]. https://dpy22.github.io/ai-infra-book/`
@@ -50,22 +65,21 @@
 
 ---
 
-## 本地校验与构建
-
-本仓库使用 **Quarto Book** 作为单一数据源，同步产出在线 HTML 电子书与 `ctexbook` 印刷级中文 PDF。
+## 本地校验、在线站与 PDF 构建
 
 ```bash
-# 1. 零外部依赖结构、引文与叙事体文风门禁校验（Python >= 3.10 标准库即可）
+# 1. 零依赖全书结构、引用与叙事规范门禁（Python >= 3.10）
 make book-check
 
-# 2. 本地预览或构建在线电子书（需安装 Quarto >= 1.5）
-make book-preview
-make book-html
+# 2. 生成 VitePress 文档并构建现代在线电子书（需 Node.js >= 20）
+npm install
+make web-build
+make web-preview
 
-# 3. 编译出版级中文印刷 PDF（需额外安装 XeLaTeX 与中文字体）
+# 3. 编译全书印刷级中文 PDF（需 XeLaTeX / TeX Live 与 Inkscape）
 make book-pdf
 ```
 
-## 启用 GitHub Pages 自动发布
+## GitHub Pages 自动发布
 
-推送到 `main` 分支后，[.github/workflows/book-pages.yml](.github/workflows/book-pages.yml) 会自动执行 `validate_book.py` 门禁检查并渲染部署在线书籍。只需在 GitHub 仓库的 **Settings → Pages → Build and deployment → Source** 中选择 **GitHub Actions** 即可完成上线。
+推送到 `main` 分支后，[.github/workflows/book-pages.yml](.github/workflows/book-pages.yml) 会自动执行 `validate_book.py` 门禁检查、`build_vitepress_docs.py` 页面生成与 VitePress 构建部署，更新 [https://dpy22.github.io/ai-infra-book/](https://dpy22.github.io/ai-infra-book/)。

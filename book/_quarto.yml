@@ -7,12 +7,9 @@ book:
   subtitle: "面向零基础学习者与系统工程师的开源教材"
   author: "Peiyao Duan"
   date: "2026-12-06"
-  site-url: "https://dpy22.github.io/ai-infra-book/"
   repo-url: "https://github.com/dpy22/ai-infra-book"
-  repo-subdir: book
-  repo-actions: [edit, issue]
   page-footer:
-    left: "© 2026 Peiyao Duan · 仅限非商业用途（CC BY-NC-SA 4.0）"
+    left: "© 2026 Peiyao Duan · CC BY-NC-SA 4.0（非商业用途）"
     right: "[在线版](https://dpy22.github.io/ai-infra-book/) · [GitHub](https://github.com/dpy22/ai-infra-book)"
   search: true
   reader-mode: true

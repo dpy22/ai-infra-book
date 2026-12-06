@@ -23,7 +23,7 @@
    - **Goodput 判定**：实测 $\mathrm{TTFT} = 430\,\mathrm{ms} \le 600\,\mathrm{ms}$ 且 $\mathrm{TPOT} = 25\,\mathrm{ms} \le 30\,\mathrm{ms}$，两项 SLA 均满足，因此该请求计入有效吞吐（Goodput）。
 
 5. **实测探索提示**
-   - 可参考 `make smoke-gpu` 或 `make bench-gpu` 的流式计时逻辑：在发出 HTTP POST 请求瞬间记录 `t_start`，收到首个非空 `delta.content` 分块记录 `t_first`（即 $\mathrm{TTFT} = t_{\mathrm{first}} - t_{\mathrm{start}}$），随后记录相邻分块时间差，中位数或均值即为 ITL 近似值（注意排除最后一条包含 `[DONE]` 的结束帧）。
+   - 流式推理实验的基本计时逻辑如下：在发出 HTTP POST 请求瞬间记录 `t_start`，收到首个非空 `delta.content` 分块记录 `t_first`（即 $\mathrm{TTFT} = t_{\mathrm{first}} - t_{\mathrm{start}}$），随后记录相邻分块时间差，中位数或均值即为 ITL 近似值（注意排除最后一条包含 `[DONE]` 的结束帧）。
 
 ---
 

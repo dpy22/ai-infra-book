@@ -12,7 +12,7 @@ SPDX-License-Identifier: CC-BY-NC-SA-4.0
 Unless otherwise stated, the textbook manuscript ("大模型推理系统：从第一性原理到
 大规模工程实践" / LLM Inference Systems: From First Principles to Large-Scale
 Engineering Practice), all SVG figures, diagrams, exercises, and educational
-materials in `book/` and `docs/` are authored solely by Peiyao Duan and licensed
+materials in `book/` and `docs/` are created by Peiyao Duan and licensed
 under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
 License (CC BY-NC-SA 4.0).
 
@@ -20,12 +20,12 @@ To view a full copy of the legal code, visit:
 https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
 
 Under the following terms:
-  * Attribution (BY): You must give appropriate credit to Peiyao Duan, provide
+  * Attribution (BY): You must give appropriate credit, provide
     a link to the license, and indicate if changes were made.
   * NonCommercial (NC): You may NOT use the material for commercial purposes
     (including, without limitation, commercial publishing, paid courses, paid
     training bootcamps, paid reprints, commercial redistribution, or paywalled
-    knowledge products) without prior written permission from Peiyao Duan.
+    knowledge products) without prior written permission from the copyright holder.
   * ShareAlike (SA): If you remix, transform, or build upon the material for
     non-commercial purposes, you must distribute your contributions under the
     same CC BY-NC-SA 4.0 license.
@@ -37,10 +37,10 @@ in this repository are copyright (c) 2026 Peiyao Duan and are provided solely
 for personal study, academic research, and non-commercial educational use.
 Commercial use, redistribution in commercial products, or incorporation into
 paid training/commercial services is strictly prohibited without prior written
-authorization from Peiyao Duan.
+authorization from the copyright holder.
 
 3. Commercial Licensing Inquiries
 --------------------------------------------------------------------------------
 For commercial publishing, corporate training, or other commercial licensing
-requests, please contact Peiyao Duan via the repository:
+requests, please open an issue or contact via the repository:
 https://github.com/dpy22/ai-infra-book
