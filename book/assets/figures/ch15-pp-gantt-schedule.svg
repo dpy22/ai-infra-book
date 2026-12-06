@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="504" viewBox="0 0 840 504" role="img" aria-label="P=4 纯前向推理流水线微批次时空甘特图">
+  <title>P=4 纯前向推理流水线微批次时空甘特图</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="838" height="502" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="34" class="title">纯前向推理流水线（P=4）：无微批次（M=1）与微批次流水（M=8）时空甘特图</text>
+  <text x="28" y="54" class="subtitle">[离散仿真] 无反向传播无需 1F1B；每格耗时 t_stage = 10 ms，虚线框为闲置算力气泡</text>
+  <rect x="26" y="72.0" width="788" height="198.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="40" y="94.0" class="label-bold" fill="#be123c">A. 朴素串行（M = 1）：单批次依次接力，75% 算力陷入围观空转</text>
+  <text x="800" y="94.0" text-anchor="end" class="mono" fill="#be123c">总耗时 40 ms | 气泡率 75.00%</text>
+  <text x="98" y="128.0" text-anchor="end" class="mono">Stage 0</text>
+  <rect x="111.0" y="110.0" width="164.0" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="193.0" y="128.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="277.0" y="110.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="359.0" y="128.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="443.0" y="110.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="525.0" y="128.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="609.0" y="110.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="691.0" y="128.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="162.0" text-anchor="end" class="mono">Stage 1</text>
+  <rect x="111.0" y="144.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="193.0" y="162.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="277.0" y="144.0" width="164.0" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="359.0" y="162.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="443.0" y="144.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="525.0" y="162.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="609.0" y="144.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="691.0" y="162.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="196.0" text-anchor="end" class="mono">Stage 2</text>
+  <rect x="111.0" y="178.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="193.0" y="196.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="277.0" y="178.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="359.0" y="196.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="443.0" y="178.0" width="164.0" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="525.0" y="196.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="609.0" y="178.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="691.0" y="196.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="230.0" text-anchor="end" class="mono">Stage 3</text>
+  <rect x="111.0" y="212.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="193.0" y="230.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="277.0" y="212.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="359.0" y="230.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="443.0" y="212.0" width="164.0" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="525.0" y="230.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="609.0" y="212.0" width="164.0" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="691.0" y="230.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <text x="110.0" y="258.0" text-anchor="middle" class="tick">0ms</text>
+  <text x="276.0" y="258.0" text-anchor="middle" class="tick">10ms</text>
+  <text x="442.0" y="258.0" text-anchor="middle" class="tick">20ms</text>
+  <text x="608.0" y="258.0" text-anchor="middle" class="tick">30ms</text>
+  <text x="774.0" y="258.0" text-anchor="middle" class="tick">40ms</text>
+  <rect x="26" y="286.0" width="788" height="198.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="40" y="308.0" class="label-bold" fill="#0f766e">B. 微批次流水（M = 8）：第 30~80 ms 进入 4 阶段满载稳态，吞吐提速 2.91x</text>
+  <text x="800" y="308.0" text-anchor="end" class="mono" fill="#0f766e">总耗时 110 ms | 气泡率 27.27%</text>
+  <text x="98" y="342.0" text-anchor="end" class="mono">Stage 0</text>
+  <rect x="111.0" y="324.0" width="58.4" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="140.2" y="342.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="171.4" y="324.0" width="58.4" height="28.0" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.2"/>
+  <text x="200.5" y="342.0" text-anchor="middle" class="mono" font-size="10">MB1</text>
+  <rect x="231.7" y="324.0" width="58.4" height="28.0" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="260.9" y="342.0" text-anchor="middle" class="mono" font-size="10">MB2</text>
+  <rect x="292.1" y="324.0" width="58.4" height="28.0" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="321.3" y="342.0" text-anchor="middle" class="mono" font-size="10">MB3</text>
+  <rect x="352.5" y="324.0" width="58.4" height="28.0" rx="3" fill="#fce7f3" stroke="#be185d" stroke-width="1.2"/>
+  <text x="381.6" y="342.0" text-anchor="middle" class="mono" font-size="10">MB4</text>
+  <rect x="412.8" y="324.0" width="58.4" height="28.0" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.2"/>
+  <text x="442.0" y="342.0" text-anchor="middle" class="mono" font-size="10">MB5</text>
+  <rect x="473.2" y="324.0" width="58.4" height="28.0" rx="3" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.2"/>
+  <text x="502.4" y="342.0" text-anchor="middle" class="mono" font-size="10">MB6</text>
+  <rect x="533.5" y="324.0" width="58.4" height="28.0" rx="3" fill="#ffedd5" stroke="#c2410c" stroke-width="1.2"/>
+  <text x="562.7" y="342.0" text-anchor="middle" class="mono" font-size="10">MB7</text>
+  <rect x="593.9" y="324.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="623.1" y="342.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="654.3" y="324.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="683.5" y="342.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="714.6" y="324.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="743.8" y="342.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="376.0" text-anchor="end" class="mono">Stage 1</text>
+  <rect x="111.0" y="358.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="140.2" y="376.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="171.4" y="358.0" width="58.4" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="200.5" y="376.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="231.7" y="358.0" width="58.4" height="28.0" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.2"/>
+  <text x="260.9" y="376.0" text-anchor="middle" class="mono" font-size="10">MB1</text>
+  <rect x="292.1" y="358.0" width="58.4" height="28.0" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="321.3" y="376.0" text-anchor="middle" class="mono" font-size="10">MB2</text>
+  <rect x="352.5" y="358.0" width="58.4" height="28.0" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="381.6" y="376.0" text-anchor="middle" class="mono" font-size="10">MB3</text>
+  <rect x="412.8" y="358.0" width="58.4" height="28.0" rx="3" fill="#fce7f3" stroke="#be185d" stroke-width="1.2"/>
+  <text x="442.0" y="376.0" text-anchor="middle" class="mono" font-size="10">MB4</text>
+  <rect x="473.2" y="358.0" width="58.4" height="28.0" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.2"/>
+  <text x="502.4" y="376.0" text-anchor="middle" class="mono" font-size="10">MB5</text>
+  <rect x="533.5" y="358.0" width="58.4" height="28.0" rx="3" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.2"/>
+  <text x="562.7" y="376.0" text-anchor="middle" class="mono" font-size="10">MB6</text>
+  <rect x="593.9" y="358.0" width="58.4" height="28.0" rx="3" fill="#ffedd5" stroke="#c2410c" stroke-width="1.2"/>
+  <text x="623.1" y="376.0" text-anchor="middle" class="mono" font-size="10">MB7</text>
+  <rect x="654.3" y="358.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="683.5" y="376.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="714.6" y="358.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="743.8" y="376.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="410.0" text-anchor="end" class="mono">Stage 2</text>
+  <rect x="111.0" y="392.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="140.2" y="410.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="171.4" y="392.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="200.5" y="410.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="231.7" y="392.0" width="58.4" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="260.9" y="410.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="292.1" y="392.0" width="58.4" height="28.0" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.2"/>
+  <text x="321.3" y="410.0" text-anchor="middle" class="mono" font-size="10">MB1</text>
+  <rect x="352.5" y="392.0" width="58.4" height="28.0" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="381.6" y="410.0" text-anchor="middle" class="mono" font-size="10">MB2</text>
+  <rect x="412.8" y="392.0" width="58.4" height="28.0" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="442.0" y="410.0" text-anchor="middle" class="mono" font-size="10">MB3</text>
+  <rect x="473.2" y="392.0" width="58.4" height="28.0" rx="3" fill="#fce7f3" stroke="#be185d" stroke-width="1.2"/>
+  <text x="502.4" y="410.0" text-anchor="middle" class="mono" font-size="10">MB4</text>
+  <rect x="533.5" y="392.0" width="58.4" height="28.0" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.2"/>
+  <text x="562.7" y="410.0" text-anchor="middle" class="mono" font-size="10">MB5</text>
+  <rect x="593.9" y="392.0" width="58.4" height="28.0" rx="3" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.2"/>
+  <text x="623.1" y="410.0" text-anchor="middle" class="mono" font-size="10">MB6</text>
+  <rect x="654.3" y="392.0" width="58.4" height="28.0" rx="3" fill="#ffedd5" stroke="#c2410c" stroke-width="1.2"/>
+  <text x="683.5" y="410.0" text-anchor="middle" class="mono" font-size="10">MB7</text>
+  <rect x="714.6" y="392.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="743.8" y="410.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <text x="98" y="444.0" text-anchor="end" class="mono">Stage 3</text>
+  <rect x="111.0" y="426.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="140.2" y="444.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="171.4" y="426.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="200.5" y="444.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="231.7" y="426.0" width="58.4" height="28.0" rx="3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.0" stroke-dasharray="3,2"/>
+  <text x="260.9" y="444.0" text-anchor="middle" class="label-muted" font-size="9.5">气泡</text>
+  <rect x="292.1" y="426.0" width="58.4" height="28.0" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="321.3" y="444.0" text-anchor="middle" class="mono" font-size="10">MB0</text>
+  <rect x="352.5" y="426.0" width="58.4" height="28.0" rx="3" fill="#dcfce7" stroke="#15803d" stroke-width="1.2"/>
+  <text x="381.6" y="444.0" text-anchor="middle" class="mono" font-size="10">MB1</text>
+  <rect x="412.8" y="426.0" width="58.4" height="28.0" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="442.0" y="444.0" text-anchor="middle" class="mono" font-size="10">MB2</text>
+  <rect x="473.2" y="426.0" width="58.4" height="28.0" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="502.4" y="444.0" text-anchor="middle" class="mono" font-size="10">MB3</text>
+  <rect x="533.5" y="426.0" width="58.4" height="28.0" rx="3" fill="#fce7f3" stroke="#be185d" stroke-width="1.2"/>
+  <text x="562.7" y="444.0" text-anchor="middle" class="mono" font-size="10">MB4</text>
+  <rect x="593.9" y="426.0" width="58.4" height="28.0" rx="3" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.2"/>
+  <text x="623.1" y="444.0" text-anchor="middle" class="mono" font-size="10">MB5</text>
+  <rect x="654.3" y="426.0" width="58.4" height="28.0" rx="3" fill="#ecfccb" stroke="#4d7c0f" stroke-width="1.2"/>
+  <text x="683.5" y="444.0" text-anchor="middle" class="mono" font-size="10">MB6</text>
+  <rect x="714.6" y="426.0" width="58.4" height="28.0" rx="3" fill="#ffedd5" stroke="#c2410c" stroke-width="1.2"/>
+  <text x="743.8" y="444.0" text-anchor="middle" class="mono" font-size="10">MB7</text>
+  <text x="110.0" y="472.0" text-anchor="middle" class="tick">0ms</text>
+  <text x="291.1" y="472.0" text-anchor="middle" class="tick">30ms</text>
+  <text x="592.9" y="472.0" text-anchor="middle" class="tick">80ms</text>
+  <text x="774.0" y="472.0" text-anchor="middle" class="tick">110ms</text>
+</svg>

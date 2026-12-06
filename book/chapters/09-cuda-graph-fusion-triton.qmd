@@ -1,0 +1,237 @@
+# 消除 CPU 发射税：CUDA Graph、算子融合与 Triton 实战 {#sec-ch09}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已熟悉第 @sec-ch03 章的 Roofline 模型、第 @sec-ch04 章在 RTX 4070 Laptop 上留下的 Eager 模式实测基线，以及第 @sec-ch08 章通过算子融合减少片外 HBM 往返的核心思想。
+
+经过第 @sec-ch06 章到第 @sec-ch08 章的层层推进，我们已经用连续批处理、PagedAttention 与 FlashAttention 把调度、显存与核心注意力算子打磨到了极高水准。可只要回头看一眼第 @sec-ch04 章的实测账本，一道刺眼的悬念依然悬而未决：`Qwen2.5-0.5B` 在 RTX 4070 Laptop 上搬运一遍权重的物理下界明明只有 $3.83\,\mathrm{ms}$，为什么实测 Eager 模式的单步解码延迟却高达 $14.47\,\mathrm{ms}$？当小模型或小批次下单个 GPU 内核只需十几微秒就能算完，为什么 CPU 主机端派发指令的速度反而成了拖垮整张显卡的头号瓶颈？静态图捕获要求张量形状纹丝不动，又该如何与每一步都在动态变化的连续批处理和平共处？最后，除了昂贵的注意力矩阵外，像 `Add + RMSNorm` 与 `SiLU * Gate` 这样看似不起眼的逐元素小算子，为何把它们融合成单个 Triton 块级内核就能立竿见影地省下 $20\% \sim 60\%$ 的显存带宽？学完本章后，你将建立起“主机发射税 + 算子融合带宽账本”的双重优化视角，并能亲手读懂与编写现代推理引擎中最常用的 Triton 融合内核。
+:::
+
+在第 @sec-ch04 章结尾分析 `Qwen2.5-0.5B-Instruct` 的真实芯片数据时，我们坦诚记录了一段巨大的数字落差：从 GDDR6 搬运一遍 $0.98\,\mathrm{GB}$ 权重的理想物理地板是 **$3.83\,\mathrm{ms}$**，而开启 Eager 执行模式的实测字间延迟中位数却是 **$14.47\,\mathrm{ms}$**。
+
+很多人遇到这种“理论与实测差了好几倍”的情况，会本能地怀疑是不是矩阵乘法不够快，或是显存带宽没跑满。可一旦打开硬件时间线剖析器（如 Nsight Systems），把镜头放大到微秒（$\mu\mathrm{s}$）尺度，一幅令人哭笑不得的奇景就会映入眼帘：在长达十几毫秒的单步前向里，强悍的 GPU 计算流并不是被算子塞得满满当当，而是碎成了一截一截短小的色块——每执行完一个十几微秒的小内核，GPU 竟然要彻底停下来空转等待一二十微秒，仿佛一位手脚飞快的大厨站在灶台前，每炒完一勺菜就得停下锅铲，干等传菜员慢吞吞地把下一张菜单递进来！
+
+这堵看不见却极具杀伤力的隐形高墙，就是推理系统工程中鼎鼎大名的 **CPU 内核发射墙（CPU Kernel Launch Wall）**。
+
+---
+
+## Decode 阶段的 CPU Kernel Launch 墙解剖 {#sec-ch09-launch-wall}
+
+要理解为什么“CPU 派活会比 GPU 干活还慢”，我们先追踪一次普通的 PyTorch **即时执行（Eager Mode）** 算子调用背后，宿主机 CPU 究竟经历了多少道繁琐手续。
+
+当 Python 代码执行到 `y = x + residual` 这一短短一行时，GPU 此刻对此一无所知。CPU 必须依次走完一条漫长的软件调用栈：Python 解释器解析字节码并封装参数对象；进入 PyTorch 的 C++ 分发器（Dispatcher / ATen）核查张量设备、数据类型、广播规则与步长布局；查表选中对应的 CUDA 内核函数并计算网格与线程块维度；接着调用 CUDA Runtime API（`cudaLaunchKernel`），再经由用户态驱动组装硬件命令包、写入主机到 GPU 的环形命令缓冲区（Pushbuffer），最后敲响 PCIe 门铃寄存器通知 GPU 命令处理器拉取执行。
+
+整套主机侧流程在现代 x86 服务器 CPU 上，每派发**唯一一个 CUDA 内核**，大约就要消耗 **$t_{\mathrm{cpu}} \approx 15 \sim 35\,\mu\mathrm{s}$**（在 Python 调度层较重或 WSL2 虚拟化环境下甚至更高）。平时做大批量训练或长文本 Prefill 时，你根本察觉不到这区区 $25\,\mu\mathrm{s}$ 的存在——因为大矩阵乘法在 GPU 上往往要算 $500 \sim 2{,}000\,\mu\mathrm{s}$，CPU 早在 GPU 埋头算第 $1$ 个核的时候，就已经把第 $2, 3, 4 \dots 20$ 个核全都提前排进了异步任务队列，主机开销被 GPU 漫长的执行时间藏得严严实实。
+
+然而，一旦进入**小模型或小批次（$B = 1 \sim 8$）的 Decode 阶段**，时空比例瞬间彻底倒转！清点一下一个 $L = 24$ 层的 Transformer 解码步（如 `Qwen2.5-0.5B`）：单层内包含输入 RMSNorm、QKV 投影、RoPE 旋转编码、KV 缓存写入、单步解码注意力、输出投影、残差加、第二道 RMSNorm、SwiGLU 门控/升维/激活/降维以及第二次残差加，外加入口 Embedding 与出口 LM Head 采样——在未做深度融合的 Eager 模式下，每吐出 $1$ 个词元，CPU 竟然要连续发射 **$N \approx 240 \sim 300$ 个独立内核**！而这 $260$ 个细碎小内核平摊到 $3.83\,\mathrm{ms}$ 的总显存搬运时间里，平均每个内核在 GPU 上的实际执行耗时只有短短 **$t_{\mathrm{gpu}} \approx 14.7\,\mu\mathrm{s}$**！
+
+当单核派发时间大于单核执行时间（$t_{\mathrm{cpu}} > t_{\mathrm{gpu}}$）时，异步队列永远排不满，GPU 每跑完一个核就被迫停工等 CPU 下达下一条指令。设单步解码共发射 $N$ 个串行依赖内核，则 Eager 模式的端到端步耗时受制于 CPU 派发墙与 GPU 执行墙两者的较大值：
+
+$$
+T_{\mathrm{eager}}
+\approx \max\!\left(
+  N \cdot t_{\mathrm{cpu}} + t_{\mathrm{gpu}},\;
+  t_{\mathrm{cpu}} + N \cdot t_{\mathrm{gpu}}
+\right)
+$$ {#eq-ch09-eager-wall}
+
+代入 $N = 260, t_{\mathrm{cpu}} = 25.0\,\mu\mathrm{s}, t_{\mathrm{gpu}} = 14.7\,\mu\mathrm{s}$：GPU 真正干活的总时间只有 $260 \times 14.7\,\mu\mathrm{s} = \mathbf{3.82\,\mathrm{ms}}$，可 CPU 发射全部 $260$ 个指令就耗掉了整整 $260 \times 25.0\,\mu\mathrm{s} = 6.50\,\mathrm{ms}$，将总步长硬生生拖到 **$T_{\mathrm{eager}} = 6.51\,\mathrm{ms}$**——昂贵的 GPU 流处理器足足有 **$41.3\%$** 的时间在红色空转气泡里白白干等！如果再加上 WSL2 环境下更高的驱动派发延迟与框架调度开销，这正是第 @sec-ch04 章中 $3.83\,\mathrm{ms} \to 14.47\,\mathrm{ms}$ 鸿沟最核心的罪魁祸首之一。
+
+---
+
+## CUDA Graph 静态图捕获、重放与变长序列适配 {#sec-ch09-cuda-graph}
+
+既然逐个敲门派发 $260$ 个内核让 CPU 成了瓶颈，解决思路就呼之欲出了：**既然在 Decode 阶段每一轮前向传播执行的都是完全相同的那 $260$ 个内核拓扑，为什么不在服务预热时一次性把整套调用序列“录制成一张录像带”，正式服务时让 CPU 只发唯一一条“播放全片”的指令呢？**
+
+这正是 NVIDIA 推出的 **CUDA Graph（静态计算图）** 机制的核心哲学。CUDA Graph 将内核执行清晰地划分为截然分离的“捕获实例化”与“极速重放”两个阶段。在引擎初始化预热的**图捕获与实例化（Capture & Instantiate）**阶段，系统将一条非默认 CUDA 流置入捕获模式（`cudaStreamBeginCapture`），然后正常走一遍模型前向传播；此时驱动并不会真正执行算子，而是把这 $260$ 次内核调用、固定参数指针以及内核间的依赖边完整录制进一张有向无环图（DAG），随后编译固化为硬件可直接吞吐的图执行实例（`cudaGraphInstantiate`）。
+
+到了正式服务的**极速整图重放（Replay）**阶段，CPU 不再经过任何 Python 解释器循环、ATen 分发器或逐个 `cudaLaunchKernel`，只需调用**唯一一次** `cudaGraphLaunch`（主机端总开销仅约 $t_{\mathrm{graph}} \approx 20 \sim 50\,\mu\mathrm{s}$），便把全部 $260$ 个内核打包一次性推送给 GPU 硬件调度器。此后 GPU 内部自动以亚微秒级硬件信号无缝衔接相邻内核，彻底抹平内核之间的所有空转气泡：
+
+$$
+T_{\mathrm{graph}} \approx t_{\mathrm{graph}} + N \cdot t_{\mathrm{gpu}}
+$$ {#eq-ch09-graph-time}
+
+![Eager 逐算子发射气泡与 CUDA Graph 紧凑执行时间线对比](../assets/figures/ch09-eager-vs-cuda-graph-timeline.svg){#fig-ch09-cuda-graph-timeline}
+
+观察 @fig-ch09-cuda-graph-timeline 对比上下两条时间轴，震撼力不言而喻：在 Eager 模式下，CPU 发射线密密麻麻排成一长串，GPU 线则被硬生生切出大量带斜线的空转气泡；切入 CUDA Graph 后，CPU 仅仅发出一个 `GraphLaunch` 脉冲便立刻重获自由（可以顺手提前准备下一轮连续批处理的调度元数据与分词解码！），而 GPU 上的 $K_1 \sim K_6$ 严丝合缝地背靠背紧贴执行，全模型 $260$ 核推演耗时从 $6.51\,\mathrm{ms}$ 一举压回到 **$3.86\,\mathrm{ms}$（提速 $1.69\times$）**，紧贴 $3.82\,\mathrm{ms}$ 的纯硬件带宽地板！
+
+### 静态图与动态推理的调和艺术：静态缓冲、桶化与分段捕获
+
+不过，天下没有免费的工程奇迹。CUDA Graph 之所以能把重放开销压到几十微秒，前提是整张图在录制固化后**几乎所有东西都必须保持绝对静态**：每个内核绑定的输入输出显存指针地址必须固定不变，每个张量的形状维度（Shape）必须固定不变，且图内部绝对不能出现依赖 GPU 张量数值的 CPU 侧 `if/else` 控制流分支。
+
+这立刻与第 @sec-ch06 章的连续批处理迎面相撞！在真实在线服务中，这一步的活跃批大小可能是 $B = 13$，下一步早退出两位用户变成 $B = 11$，再下一步又插进一位新用户变成 $B = 12$，更别提每条请求的 KV 历史长度与物理块表每一轮都在变！现代工业级引擎（如 vLLM、SGLang 与 PyTorch 2 编译栈，@ansel2024pytorch2）用三招极其巧妙的工程设计，完美调和了“静态图”与“动态流量”的矛盾。
+
+第一招是**预分配固定显存输入缓冲槽（Static Input Buffers）**。图里所有内核指向的输入张量地址是写死的，但显存地址里面存放的**具体数值是可以改写的**！因此引擎在预热时专门开辟一组最大容量的固定显存数组（如 `input_ids_buf`、`positions_buf`、`slot_mapping_buf` 与 `block_tables_buf`）。每轮重放前，CPU 只需做一次微秒级的 `copy_()`，把本轮活跃请求的最新词元 ID、位置索引和块表编号填进这组固定地址的缓冲区里，紧接着直接触发 `graph.replay()` 即可——所有内核照样能精准读到最新的动态块表与历史长度！
+
+第二招是**批大小桶化（Batch Size Bucketing）**。既然不可能为 $1 \sim 512$ 的每一个整数批大小都单独录一张图（那样会耗尽显存与启动时间），引擎只在预热阶段挑选一组离散的阶梯档位录制静态图——例如 vLLM 默认按精细的小档位 `1, 2, 4, 8, 16, 24, 32` 向上每隔 $16$ 递进至 `256` 或 `512`。在线服务中，若当前步实际有 $B = 13$ 条解码请求，调度器就自动向上取整选用 $\hat{B} = 16$ 的静态图桶，尾部补入 $3$ 条无害的哑元槽位（填充率 $3 / 16 = 18.75\%$，远小于静态批处理的长度气泡，且不写入真实 KV Cache），确保绝大部分在线解码步都能命中极速重放。
+
+第三招则是应对混合分块预填充的前沿利器——**分段静态图捕获（Piecewise CUDA Graph）**。在开启第 @sec-ch06 章的 Chunked Prefill 后，同一迭代步里同时混着变长 Prefill 切片与多条 Decode 请求，而像 FlashAttention / FlashInfer 这样的动态注意力内核往往需要在主机侧依据不规则长度元数据动态配置线程网格，很难完整录进同一张整图。vLLM v1 与 `torch.compile` 给出的优雅解法是“**化整为零、绕开动态算子**”：将单层 Transformer 的计算图沿着注意力算子切开，把注意力之前的所有线性投影/RMSNorm/RoPE 录成静态子图 A，把注意力之后的输出投影/残差/SwiGLU MLP 录成静态子图 B；运行时子图 A 极速重放 → 动态派发 1 次注意力内核 → 子图 B 极速重放！这样既保住了动态变长注意力的全部灵活性，又把全模型超过 $90\%$ 的零碎算子发射税一网打尽。
+
+::: {.callout-warning title="常见误区：以为开启 CUDA Graph 能大幅加速 Prefill 或极大批次的吞吐，且不占额外显存"}
+必须清醒识别 CUDA Graph 的两道物理边界。第一，CUDA Graph 只消除 **CPU 发射税**，绝不减少 GPU 浮点运算量或 HBM 带宽读取量；在长序列 Prefill 或大批量（如单核耗时已达 $200\,\mu\mathrm{s}$ 以上）场景下，CPU 发射早已完美隐藏在 GPU 执行背后，此时重放静态图几乎没有任何提速（在我们的解析模型中加速比严格收敛为 $1.00\times$）。第二，每多录制一个 Batch Size 档位的静态图，驱动与图内存池就必须保留一份对应的中间激活缓冲与内核节点元数据——一次性录制几十个大档位 CUDA Graph 动辄吃掉 **$1 \sim 3\,\mathrm{GiB}$ 显存**（这正是第 @sec-ch05 章显存账本里 $M_{\mathrm{act}}$ 不可忽视的重要组成），因此小显存消费卡上必须克制最大捕获批大小！
+:::
+
+---
+
+## 算子融合第一性原理：消除片外 HBM 往返 {#sec-ch09-kernel-fusion}
+
+CUDA Graph 帮我们消除了内核与内核之间的 **CPU 派发空隙**，但请再往深处追问一步：在一层 Transformer 内部，除了耗费重头的矩阵乘法与注意力之外，为什么还要发射那么多零碎的小算子——残差加法（`Add`）、均方根归一化（`RMSNorm`，@zhang2019rmsnorm）、旋转位置编码（`RoPE`）、SwiGLU 激活乘法（`SiLU * Gate`）？
+
+这些逐元素（Elementwise）或行级规约（Row Reduction）算子有一个共同的致命弱点：**它们的算术强度低到发指（$I \approx 0.25 \sim 2.0\text{ FLOPs/Byte}$），彻头彻尾处于 Roofline 极度访存受限区的最底端！** 在芯片眼里，给一个数做一次加法、求平方或者算一个 SiLU 激活，几乎只花一两个时钟周期，连零头都算不上；它们真正消耗掉的 $99\%$ 时间，全都在**把巨大的特征矩阵从慢速 HBM 搬进芯片、刚算完一步就又写回 HBM，下一个算子再原封不动从 HBM 重新搬回来**！
+
+**算子融合（Kernel Fusion）** 的第一性原理与第 @sec-ch08 章的 FlashAttention 一脉相承：**把相邻的多个访存受限小算子焊死在同一个 GPU 内核里，让中间结果直接停留在超高速片上寄存器（$> 100\,\mathrm{TB/s}$）或共享内存中立刻交给下一步消费，彻底省去对慢速片外 HBM 的无效写出与重读，同时顺手把内核发射次数再砍掉一半以上！**
+
+@fig-ch09-fusion-hbm 直观对比了大语言模型中最经典的两组融合——**`Add + RMSNorm` 融合** 与 **`SiLU * Gate` 融合**——在融合前后对片外 HBM 读写次数的截然差异。
+
+```{mermaid}
+%%| label: fig-ch09-fusion-hbm
+%%| fig-cap: "Add + RMSNorm 与 SiLU * Gate 算子融合前后的片外 HBM 读写路径对比"
+flowchart TB
+    subgraph UNF["融合前：独立内核（中间张量反复落地 HBM）"]
+        direction LR
+        U1["HBM 读 X, R<br/>(2Md)"] --> K1["核 1：Add<br/>Y = X + R"]
+        K1 -->|"写回 HBM (1Md)"| H1[("HBM 中间张量 Y")]
+        H1 -->|"再次读出 HBM (1Md)"| K2["核 2：RMSNorm<br/>Z = RMSNorm(Y)·γ"]
+        K2 -->|"写回 HBM (1Md)"| U2["输出 Z（共 5Md + d 访存）"]
+    end
+
+    subgraph FUS["融合后：单核原地流式闭环（零中间落盘）"]
+        direction LR
+        F1["HBM 读 X, R, γ<br/>(2Md + d)"] --> KF["融合核：Fused Add+RMSNorm<br/>寄存器内算 Y = X + R<br/>原地规约均值与归一化 Z"]
+        KF -->|"一次写出 Y 与 Z (2Md)"| F2["输出 Y, Z（仅 4Md + d 访存；<br/>若不留 Y 仅 3Md + d）"]
+    end
+
+    subgraph SG["SwiGLU 激活融合对比（作用于超宽 d_ffn 维）"]
+        direction LR
+        S1["独立 2 核：SiLU(2Md_ffn) + Mul(3Md_ffn)<br/>合计 5 M d_ffn b 字节"] -.->|"融合为单核 FusedSiLUMul<br/>读 G, U → 寄存器算 SiLU(G)·U → 写 H"| S2["融合 1 核：仅 3 M d_ffn b 字节<br/>直省 40.0% 带宽（1.67× 提速）"]
+    end
+```
+
+::: {.callout-note title="动手算一算：Add + RMSNorm 与 SiLU * Gate 融合到底能省多少 HBM 带宽？"}
+以 `Llama-3-70B`（$d = 8{,}192$，$d_{\mathrm{ffn}} = 28{,}672$）在一次 $M = 64$ 词元的批量推理中采用 FP16（$b = 2\,\mathrm{B}$）为例，逐字节核对两套融合账本（单个 $[64, 8192]$ FP16 张量恰好为 $1.00\,\mathrm{MiB}$，单个 $[64, 28672]$ 张量恰好为 $3.50\,\mathrm{MiB}$）：
+
+1. 先核算 `Add + RMSNorm`（保留更新后的残差 $Y = X + R$ 供下一子层使用，并输出归一化结果 $Z$）：若用朴素 PyTorch Eager 拆成 5 个独立基础核（`add`、`pow2`、`mean`、`mul_rsqrt`、`mul_gamma`），需读写 $10 M d b + d b = \mathbf{10.02\,\mathrm{MiB}}$（$5$ 次发射）；若把 RMSNorm 单独融合但与 `Add` 分离为 $2$ 个核，`Add` 占 2 读 1 写（$3\,\mathrm{MiB}$）而 `RMSNorm` 占 1 读 1 写加权重 $\gamma$（$2.02\,\mathrm{MiB}$），合计 **$\mathbf{5.02\,\mathrm{MiB}}$**（$2$ 次发射）；将两者彻底融合为单核后，一次性读入 $X, R, \gamma$，在片上寄存器里算出 $Y = X + R$ 顺手累加平方和并归一化得 $Z$，最后写出 $Y$ 与 $Z$，合计仅需 $4 M d b + d b = \mathbf{4.02\,\mathrm{MiB}}$（$1$ 次发射）——相对两核版立省 **$19.9\%$** 流量，相对朴素 Eager 狂省 **$59.9\%$**（若是模型最末层不需要再保存残差 $Y$，流量更骤降至 $3.02\,\mathrm{MiB}$，相对两核版直省 **$40\%$**）！
+2. 再核算 `SiLU * Gate`（SwiGLU 的宽维度门控激活 $H = \mathrm{SiLU}(G) \odot U$）：朴素 Eager（`sigmoid` + `mul` + `mul`，3 核）需读写 $8 M d_{\mathrm{ffn}} b = \mathbf{28.00\,\mathrm{MiB}}$；独立 `SiLU`（1 读 1 写，占 $7.00\,\mathrm{MiB}$）加 `Mul`（2 读 1 写，占 $10.50\,\mathrm{MiB}$）共 2 核需 **$\mathbf{17.50\,\mathrm{MiB}}$**；融合单核 `FusedSiLUMul` 只读 $G$、读 $U$、写 $H$，合计仅 **$3 M d_{\mathrm{ffn}} b = \mathbf{10.50\,\mathrm{MiB}}$**——相对两核版精准省下 **$40.0\%$** HBM 流量（纯带宽理论提速 **$1.67\times$**），相对朴素 Eager 暴省 **$62.5\%$**！
+:::
+
+注意 `SiLU * Gate` 这笔账隐藏的现实分量：SwiGLU 的中间维度 $d_{\mathrm{ffn}}$ 往往是隐藏维度 $d$ 的 $3.5 \sim 5.4$ 倍，且每层都要跑一遍；把 `Llama-3-70B` 全部 $80$ 层的 `Add + RMSNorm`（每层两次）与 `SiLU * Gate` 全部融合后，单单一个 $M = 64$ 的批步相对独立两核版本即可从片外 HBM 省下 **$720\,\mathrm{MiB}$（$0.70\,\mathrm{GiB}$）**的无谓数据往返并削减 **$240$ 次**内核发射——若相对未融合的朴素 PyTorch Eager 更是狂省 **$2.30\,\mathrm{GiB}$** 访存流量与 **$800$ 次**内核发射！
+
+---
+
+## Triton 编程模型入门：从线程级到块级思维跃迁 {#sec-ch09-triton}
+
+看到算子融合如此诱人，许多只熟悉 Python 的学习者立刻会望而却步：“写融合算子是不是非得去啃晦涩难懂的 CUDA C++，手动算每个线程的 `threadIdx.x`、手动调共享内存 Bank Conflict、再手写 Warp Shuffle 蝶形归约？”
+
+在 2019 年之前，确实如此。但 2019 年 Philippe Tillet 等人发布、并由 OpenAI 与社区大力推进的 **Triton** 编程语言与编译器（@tillet2019triton），彻底改写了 GPU 算子开发的门槛。
+
+Triton 最精妙的设计，是完成了一次从**“线程级（Thread-level SIMT）”**到**“块级（Block-level / Tile-level）”**的编程抽象跃迁。在原生 CUDA C++ 中，你必须以“单条标量线程”的视角写代码，操心如何让相邻 $32$ 条线程的地址凑成合并访存、如何手动把数据搬进 `__shared__` 数组再插上 `__syncthreads()` 同步栅栏。而在 Triton 中，**每个程序实例（Program Instance）直接以“一整块向量或二维矩阵块（Block）”为单位思考与编程**：你只需用类似 NumPy 的 Python 语法写一句 `tl.load(ptr + offs, mask=mask)` 和 `tl.sum(y * y, axis=0)`，至于底层如何把这一整块拆派给 Warp 里的每一条线程、怎样对齐 $128\,\mathrm{B}$ 合并访存事务、如何编排寄存器与共享内存避免 Bank Conflict，全部交由 Triton 基于 MLIR/LLVM 的后端编译器自动优化生成媲美手写 CUDA 的机器码！
+
+::: {.callout-tip title="核心直觉：手工摆砖头 vs 模块化吊装预制板"}
+如果说编写原生 CUDA C++ 像是站在工地上指挥每一位工人手里拿起哪一块砖（单线程标量操作）、提醒大家同时对齐放平（显式 Warp 同步），那么编写 Triton 就像直接用起重机按“整面预制墙板（Block Tile）”做模块化吊装——工程师只需专注于算法的数据流与分块拓扑，繁琐重复的底层微操全部由编译器自动兜底。
+:::
+
+下面是一段高度凝练、可直接对照真实推理引擎理解的 **Triton 融合 `Add + RMSNorm` 内核轮廓**（每条程序实例负责处理 1 个词元对应的整行隐藏向量，在片上寄存器与片上归约内一步完成残差相加、FP32 精度方差统计、归一化缩放，并一次性写出更新后的残差与归一化输出）：
+
+```python
+import triton
+import triton.language as tl
+
+@triton.jit
+def fused_add_rmsnorm_kernel(
+    x_ptr, res_ptr, gamma_ptr, y_out_ptr, z_out_ptr,
+    stride_row, d_model, eps,
+    BLOCK_SIZE: tl.constexpr,  # 编译期常量：大于等于 d_model 的最小 2 的幂（单行常驻片上）
+):
+    # 1. 每个 Program 独立负责输入矩阵中的 1 行（对应 1 个词元）
+    row_idx = tl.program_id(axis=0)
+    col_offs = tl.arange(0, BLOCK_SIZE)
+    mask = col_offs < d_model
+    row_base = row_idx * stride_row
+
+    # 2. 一次性合并加载 X, Residual 与权重 gamma（升精度至 FP32 防平方溢出）
+    x = tl.load(x_ptr + row_base + col_offs, mask=mask, other=0.0).to(tl.float32)
+    r = tl.load(res_ptr + row_base + col_offs, mask=mask, other=0.0).to(tl.float32)
+    g = tl.load(gamma_ptr + col_offs, mask=mask, other=0.0).to(tl.float32)
+
+    # 3. 全部中间计算留在高速片上寄存器/SRAM：零中间落盘！
+    y = x + r
+    mean_sq = tl.sum(y * y, axis=0) / d_model
+    inv_rms = tl.rsqrt(mean_sq + eps)
+    z = y * inv_rms * g
+
+    # 4. 仅写回最终所需结果：更新后的残差 y（供下层用）与归一化特征 z
+    tl.store(y_out_ptr + row_base + col_offs, y.to(tl.float16), mask=mask)
+    tl.store(z_out_ptr + row_base + col_offs, z.to(tl.float16), mask=mask)
+```
+
+短短二十余行纯 Python 风格代码，就把前面手算省下的 $60\%$ 朴素 HBM 带宽实打实地落了地！细心的读者还会注意到两处关键的工程细节：第一，所有加载进来的 FP16 数据先转为 `tl.float32` 再做平方求和 `y * y`，因为若隐藏层存在离群激活值（例如绝对值达到 $300$，第 @sec-ch10 章将详述），在 FP16 下直接求平方 $300^2 = 90{,}000$ 会当场击穿 FP16 上限 $65{,}504$ 变成 `inf`；第二，`mask = col_offs < d_model` 确保即使模型隐藏维度不是 $2$ 的整数次幂（例如 `Qwen2.5-0.5B` 的 $d = 896$ 或 `Qwen2.5-7B` 的 $d = 3{,}584$），越界位置也会被安全掩码置零，既不越界访存也不污染平方和。
+
+---
+
+## 解析估算与数值验证：发射墙边界与融合精度检验 {#sec-ch09-verification}
+
+遵循全书“严禁编造真机跑分、严格区分实测与估算”的底线原则，本节将第 @sec-ch04 章已在 RTX 4070 Laptop 采集的 `[真实 GPU 实测]` Eager 基线，与 `scripts/m2_serving_kernels_sim.py` 的 `[解析估算]` 发射墙模型及 `[数值验证]` 块级融合校验结合起来，完整验证本章的全部定量结论。
+
+<span class="evidence-tag">[解析估算]</span> 首先回顾第 @sec-ch04 章在 RTX 4070 Laptop 上测得的 `[真实 GPU 实测]` 线索：`Qwen2.5-0.5B-Instruct` 在 Eager 模式下实测单步 ITL 为 $14.47\,\mathrm{ms}$，而纯权重带宽地板仅 $3.83\,\mathrm{ms}$。我们在 `scripts/m2_serving_kernels_sim.py` 中用 `analyze_cpu_launch_wall` 对比了小批量解码（单核 GPU 仅需 $14.7\,\mu\mathrm{s}$）与大批量/预填充（单核 GPU 增至 $200\,\mu\mathrm{s}$）两种场景下开启 CUDA Graph 的理论收益，同时汇总了 `Add + RMSNorm` 与 `SiLU * Gate` 融合的精确 HBM 流量账本，完整结果列于 @tbl-ch09-verify。
+
+| 优化技术与分析场景 | 证据等级 | 基准耗时 / HBM 流量 | 优化后耗时 / HBM 流量 | 理论收益幅度 |
+| :--- | :---: | :---: | :---: | :---: |
+| **CUDA Graph（小批 Decode，260 核，$t_{\mathrm{gpu}}=14.7\,\mu\mathrm{s}$）** | `[解析估算]` | $6.51\,\mathrm{ms}$（空转 $41.3\%$） | **$3.86\,\mathrm{ms}$** | **$1.69\times$ 提速** |
+| **CUDA Graph（大批/Prefill，260 核，$t_{\mathrm{gpu}}=200\,\mu\mathrm{s}$）** | `[解析估算]` | $52.03\,\mathrm{ms}$（空转 $0.05\%$） | $52.04\,\mathrm{ms}$ | **$1.00\times$（发射已隐藏）** |
+| **`Add + RMSNorm` 融合（$M=64, d=8{,}192$, FP16）** | `[解析估算]` | 朴素 $10.02$ / 两核 $5.02\,\mathrm{MiB}$ | **$4.02\,\mathrm{MiB}$**（1 核） | **省 $59.9\%$ / $19.9\%$** |
+| **`SiLU * Gate` 融合（$M=64, d_{\mathrm{ffn}}=28{,}672$, FP16）** | `[解析估算]` | 朴素 $28.00$ / 两核 $17.50\,\mathrm{MiB}$ | **$10.50\,\mathrm{MiB}$**（1 核） | **省 $62.5\%$ / $40.0\%$** |
+| **块级 `Add + RMSNorm` 数值等价（$d=37, \mathrm{BLOCK}=8$）** | `[数值验证]` | `fused_add_rmsnorm_reference` | `fused_add_rmsnorm_triton_model` | 误差 **$< 10^{-12}$**（精确一致） |
+
+: CPU 发射墙、算子融合 HBM 流量与块级融合数值等价性综合验证表（`scripts/m2_serving_kernels_sim.py`） {#tbl-ch09-verify}
+
+<span class="evidence-tag">[数值验证]</span> 为了检验 Triton 块级分片归约在隐藏维度不能被块大小整除时是否严格保持数学无损，我们在 `scripts/m2_serving_kernels_sim.py` 与 `tests/test_m2_serving_and_figures.py` 中以非整除维度 $d = 37$、分块宽度 `block_size = 8` 对照运行了分步参考实现与块级融合实现，实测更新残差 $Y$ 与归一化输出 $Z$ 的最大绝对误差均严格小于 **$10^{-12}$**。读者在具备真实 NVIDIA GPU 的机器上，也可以对照仓库附录 @sec-appendix-repro 的基准方法，分别以 vLLM 默认开启静态图与附加 `--enforce-eager` 开关测量同一固定小模型的 ITL 差距，亲眼见证消除 CPU 发射墙后真实单步延迟贴近硬件带宽地板的跃迁。
+
+::: {.callout-important title="工程要点：生产引擎中何时该手写 Triton，何时直接交给 torch.compile？"}
+面对成百上千个算子，并非所有融合都需要从头手写内核。现代推理框架普遍采用**“三层协同分工”**：对于决定生死的核心重算子（如 Paged FlashAttention、W4A16 反量化 GEMM、FP8 块缩放矩阵乘），直接调用顶尖社区千锤百炼的 CUDA/CUTLASS/FlashInfer 预编译库；对于大量常规的逐元素组合（如 `Add + RMSNorm`、`SiLU * Gate`、激活缩放），优先借助 PyTorch 2 的 `torch.compile`（TorchInductor 后端自动生成 Triton 融合内核并配合 Piecewise CUDA Graph，@ansel2024pytorch2）自动完成；只有当遇到新模型架构独有的复杂访存模式（例如新型状态空间算子或自定义量化打包格式）且编译器无法自动生成高效代码时，才由系统工程师提笔编写定制 Triton 内核。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 9.1：为什么随着批大小 B 增大，CUDA Graph 带来的相对加速比反而越来越小？（点击展开解析）"}
+对照 @tbl-ch09-verify 的前两行：在小批量解码（$t_{\mathrm{gpu}} = 14.7\,\mu\mathrm{s}$）下，CUDA Graph 带来 $1.69\times$ 的显著提速；可一旦单核 GPU 计算增长到 $200\,\mu\mathrm{s}$，加速比几乎跌回 $1.00\times$。这背后的时序原理是什么？
+
+**解析**：因为 CPU 发射与 GPU 执行本质上是**异步流水线并行**的！当 $t_{\mathrm{gpu}} \gg t_{\mathrm{cpu}}$ 时，CPU 发射下一个算子所花的 $25\,\mu\mathrm{s}$ 完全重叠隐藏在 GPU 执行当前算子的 $200\,\mu\mathrm{s}$ 之内——GPU 命令队列里始终排着充足的待执行内核，流上根本不存在空转气泡。CUDA Graph 专门克制的是 $t_{\mathrm{cpu}} > t_{\mathrm{gpu}}$ 的小模型、小批次或高切分多卡张量并行（TP 增大后每张卡分到的矩阵变小、单核变短）场景。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 9.2：如果某模型的隐藏维度 d_model = 12,288 太大，单行装不进一个 BLOCK_SIZE，Triton 融合 RMSNorm 该怎么改写？（点击展开解析）"}
+在上面的 Triton 示例中，我们设定 `BLOCK_SIZE >= d_model`，一次性把整行向量都装进了片上寄存器。如果遇到超宽模型或需要极高并发占用率，单行装不进一个块怎么办？
+
+**解析**：采用**两遍分块循环（Loop-over-Blocks）**：外层保留每条 Program 负责 1 行的映射，内层用 `for col_start in range(0, d_model, BLOCK_SIZE)` 分块滑过整行——第一遍循环边算 `y = x + r`、边写出 `y` 并把局部平方和累加进一个标量寄存器 `sq_sum`；循环结束后算出 `inv_rms`；第二遍循环再分块读入 `y`（由于刚写出，通常仍热驻留在片上 L1/L2 高速缓存中！）乘以 `inv_rms * g` 写出 `z`。这样既不受单块寄存器上限约束，又避免了中间平方张量落盘。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 9.3：为什么在 CUDA Graph 桶化方案中，小档位间隔很密（1, 2, 4, 8），而大档位间隔很宽（128, 160, 192, 256）？（点击展开解析）"}
+观察 vLLM 等引擎的 CUDA Graph 默认桶化列表，小批次区间的档位挨得非常紧，而越大越稀疏。这种非均匀分桶设计有什么数学道理？
+
+**解析**：是为了同时控制**最大相对填充浪费率**与**捕获显存总量**。如果小档位间隔按固定 $32$ 切分，当线上只有 $B = 2$ 条请求时就得补齐到 $32$，计算浪费高达 $93.75\%$；按近指数步长设计小档位（`1, 2, 4, 8, 16`）可以把低延迟小批次的填充开销控制在极低水平。而到了 $B = 140 \to 160$ 的大档位，多补 $20$ 个哑元相对占比仅 $12.5\%$，且此时单卡往往已接近计算或显存带宽饱和，间隔放宽可以省下大量静态图显存池。
+:::
+
+---
+
+## 本章小结与下章导航
+
+本章为全书第二篇上半部（单卡调度、显存虚拟化与底层算子）画上了圆满的句号。我们从第 @sec-ch04 章遗留的小模型实测延迟落差切入，将微观时间轴放大到微秒尺度，解剖了 Eager 模式下“CPU 逐核派发慢于 GPU 实际执行”的发射墙病灶（$t_{\mathrm{cpu}} > t_{\mathrm{gpu}}$ 引发超过 $40\%$ 的流空转气泡）。随后，我们剖析了 **CUDA Graph** 通过“一次录制、整图重放”消除发射税的原理，以及工业引擎借助预分配静态缓冲槽、批大小桶化与分段捕获（Piecewise CUDA Graph）调和静态图与动态连续批处理的巧妙设计。紧接着，我们将 IO 感知思想从注意力推广至全模型常规算子，用精确的片外 HBM 字节账本证明了 `Add + RMSNorm` 与 `SiLU * Gate` 算子融合如何直接削减 $20\% \sim 62\%$ 的访存流量与大量发射次数，并通过一份简洁的 Triton 块级融合内核轮廓与非整除维度数值验证，展示了块级编程抽象如何大幅降低高性能算子开发门槛。
+
+至此，在不改变模型任何一个数学数值、完全保持 FP16 原始精度的前提下，我们已经把单卡推理引擎从外层的迭代级调度器（第 @sec-ch06 章）、中层的 PagedAttention 显存虚拟化（第 @sec-ch07 章），一路压榨到了最底层的 FlashAttention/FlashDecoding（第 @sec-ch08 章）与 CUDA Graph / 算子融合（本章）。然而，即便把每一丝框架气泡和片外往返都榨得干干净净，那堵写在第 @sec-ch04 章里的物理铁律依然横在眼前：**FP16 下 `Llama-3-70B` 裸权重高达 $141.1\,\mathrm{GB}$，不仅单张 $80\,\mathrm{GiB}$ H100 根本装不下，即便装得下，单序列读一遍权重也至少要 $42\,\mathrm{ms}$**！要想突破原始精度的容量与带宽双天花板，我们必须向权重、激活与 KV Cache 本身的“比特位宽”动刀。从下一章（第 @sec-ch10 章：仅权重量化 W4A16）开始，全书将进入第二篇下半部，揭开低精度量化与投机解码的硬核数学世界。
+
+---
+
+## 本章习题 {#sec-ch09-exercises}
+
+习题按难度分为三档，参考思路与定量核算过程见附录 @sec-appendix-hints。
+
+1. **★ 概念辨析**：用一句话解释什么是“CPU Kernel Launch 墙”，并说明为什么同一个模型在单请求 Decode 阶段开启 CUDA Graph 提速显著，而在 $4{,}096$ 词元长输入 Prefill 阶段开启 CUDA Graph 却几乎看不出提速。
+2. **★ 桶化填充率手算**：某推理引擎捕获了如下 7 个档位的 CUDA Graph 批大小桶：`[1, 2, 4, 8, 16, 32, 64]`。当某个 Decode 迭代步的活跃请求数分别为 $B = 5$、$B = 17$ 与 $B = 48$ 时，引擎将各自命中哪一个捕获桶？对应的哑元填充槽位占比（$(\hat{B} - B) / \hat{B}$）分别是多少？
+3. **★★ CPU 发射墙定量估算**：某 32 层小模型在 Eager 模式下每步 Decode 需串行发射 $N = 320$ 个 CUDA 内核，假设宿主机 CPU 平均派发每个内核耗时 $t_{\mathrm{cpu}} = 20\,\mu\mathrm{s}$，GPU 执行每个内核平均耗时 $t_{\mathrm{gpu}} = 10\,\mu\mathrm{s}$；若改用 CUDA Graph 整图重放，单次 `cudaGraphLaunch` 固定主机开销为 $t_{\mathrm{graph}} = 40\,\mu\mathrm{s}$。请按 @eq-ch09-eager-wall 与 @eq-ch09-graph-time 计算：（a）Eager 模式单步耗时与 GPU 流空转比例；（b）CUDA Graph 模式单步耗时与相对 Eager 模式的理论加速比。
+4. **★★ 算子融合 HBM 带宽精算**：在 `Qwen2.5-7B-Instruct`（$d = 3{,}584, d_{\mathrm{ffn}} = 18{,}944$）的某次 $M = 128$ 词元前向传播中（FP16 精度，$b = 2\,\mathrm{B}$，运行在带宽为 $3{,}350\,\mathrm{GB/s}$ 的 H100 上）：（a）分别计算将单层 `SiLU * Gate` 从独立 2 核（`SiLU` + `Mul`）融合为单核 `FusedSiLUMul` 前后的 HBM 读写总字节数（单位 $\mathrm{MiB}$）与节省的流量比例；（b）若全模型 $L = 28$ 层全部应用该融合，仅这一项在纯访存受限假设下每步前向可省下多少微秒（$\mu\mathrm{s}$）的 HBM 搬运时间？
+5. **★★★ 融合算子建模与边界探索**：阅读并运行 `scripts/m2_serving_kernels_sim.py` 中的 `analyze_cpu_launch_wall` 与 `fused_add_rmsnorm_triton_model`：（a）保持 $N = 260, t_{\mathrm{cpu}} = 25\,\mu\mathrm{s}$ 不变，将 `gpu_exec_us_per_kernel` 从 $5\,\mu\mathrm{s}$ 逐步增大至 $15, 25, 40, 100\,\mu\mathrm{s}$，找出 CUDA Graph 理论加速比开始趋近 $1.0\times$ 的精确拐点条件；（b）修改 `fused_add_rmsnorm_triton_model` 测试当输入张量包含绝对值为 $400.0$ 的离群特征时，为什么在 Triton 内核内部坚持使用 `tl.float32` 累加平方和至关重要。
+
+---
+
+## 延伸阅读
+
+- 提出块级（Tile-level）GPU 算子编程语言与自动编译架构的 Triton 原始论文见 @tillet2019triton；
+- 将动态 Python 字节码捕获、TorchInductor 自动 Triton 算子融合与 CUDA Graph 结合的 PyTorch 2 系统论文见 @ansel2024pytorch2；
+- 现代大语言模型普遍采用的均方根归一化（RMSNorm）原始论文见 @zhang2019rmsnorm；
+- 将 IO 感知算子融合发挥到极致的前置注意力工作见 @dao2022flashattention 与 @dao2023flashattention2。

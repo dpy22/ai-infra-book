@@ -1,0 +1,108 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "大模型推理系统：从第一性原理到大规模工程实践"
+  subtitle: "面向零基础学习者与系统工程师的开源教材"
+  author: "Parker (inference-lab)"
+  date: "2026-12-06"
+  site-url: https://dpy22.github.io/ai-infra-book/
+  repo-url: https://github.com/dpy22/ai-infra-book
+  repo-subdir: book
+  repo-actions: [edit, issue]
+  search: true
+  reader-mode: true
+  page-navigation: true
+  sidebar:
+    style: docked
+    collapse-level: 1
+  chapters:
+    - index.qmd
+    - preface.qmd
+    - part: "第一篇：建立直觉——大模型推理的第一性原理"
+      chapters:
+        - chapters/01-tour-of-inference.qmd
+        - chapters/02-transformer-anatomy.qmd
+        - chapters/03-gpu-and-roofline.qmd
+        - chapters/04-prefill-decode-kv-cache.qmd
+        - chapters/05-memory-accounting-and-batching.qmd
+    - part: "第二篇：压榨单卡——调度、显存、算子与低精度加速"
+      chapters:
+        - chapters/06-continuous-batching.qmd
+        - chapters/07-paged-attention-prefix-cache.qmd
+        - chapters/08-flash-attention-decoding.qmd
+        - chapters/09-cuda-graph-fusion-triton.qmd
+        - chapters/10-weight-quantization-w4a16.qmd
+        - chapters/11-low-precision-compute-fp8-kv.qmd
+        - chapters/12-speculative-decoding.qmd
+        - chapters/13-mini-vllm-capstone.qmd
+    - part: "第三篇：超越单卡——分布式并行与超大规模架构"
+      chapters:
+        - chapters/14-collective-comm-and-tp.qmd
+        - chapters/15-pipeline-parallelism.qmd
+        - chapters/16-pd-disaggregation.qmd
+        - chapters/17-moe-and-expert-parallelism.qmd
+        - chapters/18-mla-and-kv-compression.qmd
+        - chapters/19-context-parallelism-ring.qmd
+    - part: "第四篇：走向生产——现代推理系统工程与前沿负载"
+      chapters:
+        - chapters/20-structured-decoding-fsm.qmd
+        - chapters/21-vlm-and-long-cot.qmd
+        - chapters/22-cluster-routing-kv-pool.qmd
+        - chapters/23-profiling-sla-goodput.qmd
+        - chapters/24-serving-engines-panorama.qmd
+  appendices:
+    - appendices/a-notation.qmd
+    - appendices/b-reproducibility.qmd
+    - appendices/c-exercise-hints.qmd
+    - appendices/d-glossary.qmd
+
+bibliography: references.bib
+lang: zh-Hans
+number-sections: true
+number-depth: 3
+crossref:
+  fig-title: "图"
+  tbl-title: "表"
+  eq-title: "公式"
+  sec-prefix: ""
+  fig-prefix: "图"
+  tbl-prefix: "表"
+  eq-prefix: "式"
+language:
+  crossref-ch-prefix: ""
+  crossref-sec-prefix: ""
+  crossref-apx-prefix: ""
+
+format:
+  html:
+    theme:
+      light: [cosmo, styles/book.scss]
+      dark: [darkly, styles/book.scss]
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    html-math-method: mathjax
+    mermaid:
+      theme: neutral
+    smooth-scroll: true
+  pdf:
+    documentclass: ctexbook
+    pdf-engine: xelatex
+    papersize: a4
+    fontsize: 10.5pt
+    geometry:
+      - top=25mm
+      - bottom=25mm
+      - left=24mm
+      - right=24mm
+    toc: true
+    lof: true
+    lot: true
+    colorlinks: true
+    linkcolor: "techblue"
+    urlcolor: "techblue"
+    citecolor: "techblue"
+    include-in-header: latex/preamble.tex

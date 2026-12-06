@@ -1,0 +1,172 @@
+# 百万级超长上下文：Context Parallelism 与 Ring Attention {#sec-ch19}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已掌握第 @sec-ch08 章中 FlashAttention 的分块 Online Softmax 增量归约推导，以及第 @sec-ch14 章中六大集合通信原语（特别是 `All-to-All` 与点对点环形通信）和 GQA 键值头整除律。
+
+当推理场景从日常几千字的对话跃迁至一次性读入整座百万行代码库、数百页法律卷宗或数小时长视频时，单条请求的输入长度 $S$ 便会冲破 $100$ 万词元（$1\mathrm{M} = 1{,}048{,}576$ tokens）大关。此时哪怕我们已经用机内 $\mathrm{TP} = 8$ 把模型权重拆光，单条序列的 KV Cache（`Llama-3-70B` 高达 $320\,\mathrm{GiB}$）以及单层 SwiGLU 中间激活（超过 $112\,\mathrm{GiB}$）依然会瞬间撑爆整台服务器，而跨机扩大 TP 又早已撞死在 GQA 整除律与高频全规约通信墙上。
+
+为了把单条超长序列拆到跨节点数十张 GPU 上并行完成 Prefill，工业界开辟了第四个核心并行维度——**上下文并行（Context Parallelism, CP）**。把一条序列沿时间轴切成 $P$ 段后，第 $i$ 段的 Query 仍需看到前面所有段的 Key 与 Value，如何在不引爆 $O(S^2)$ 跨卡通信的前提下算完精确的因果注意力？本章将深入剖析两大主流引擎范式——**DeepSpeed-Ulysses** 的 `All-to-All` 头维重排与 **Ring Attention** 的环形点对点传递加分布式 Online Softmax，推导完全隐藏跨机通信的临界序列长度公式，并破解因果下三角掩码导致的严重负载失衡——见证 **Zig-Zag（条带对称）切分**如何用一行对称索引把负载斜度从 $1.875\times$ 精准压平至完美的 $1.00\times$。
+:::
+
+在前五章（第 @sec-ch14 章至第 @sec-ch18 章）里，我们依次沿着权重特征维（TP）、网络深度维（PP）、请求阶段维（PD 解耦）、稀疏专家维（EP）以及通道低秩维（MLA）拆解了大模型分布式推理的版图。可只要面对真实前沿业务中的**百万级超长上下文（Long Context）**请求，上述所有维度都会在同一时刻遭遇一座全新的绝壁——**序列长度墙（Sequence Length Wall）**。
+
+---
+
+## 突破单卡的上下文长度墙：1M Token 显存爆炸账本 {#sec-ch19-memory-wall}
+
+让我们用全书标本 `Llama-3-70B`（$L = 80, d_{\mathrm{model}} = 8{,}192, H_Q = 64, H_{\mathrm{KV}} = 8, d_h = 128, d_{\mathrm{ffn}} = 28{,}672$, FP16 每元素 $2\,\mathrm{B}$）直接做一笔 $S = 1\mathrm{M} = 1{,}048{,}576$ 词元单请求的硬核 `[解析估算]`（可由 `scripts/m4_distributed_sim.py` 直接复核）。
+
+先算持久化显存大头 **KV Cache**：单个词元占 $320\,\mathrm{KiB}$，一百万个词元的 KV 总体积精确达到：
+
+$$
+V_{\mathrm{KV}}(1\mathrm{M}) = 1{,}048{,}576 \times 320\,\mathrm{KiB} = \mathbf{320.00\,\mathrm{GiB}}
+$$ {#eq-ch19-1m-kv}
+
+单张 $80\,\mathrm{GiB}$ 的 H100 连四分之一条请求的 KV 都装不下！即便我们在单台 8 卡 H100 服务器上开启 $\mathrm{TP} = 8$，每张卡不仅要固定拿出 **$16.43\,\mathrm{GiB}$** 存放权重分片，还要立刻吃进 **$40.00\,\mathrm{GiB}$** 的 KV Cache，每卡剩余可用显存已不足 $24\,\mathrm{GiB}$。
+
+然而，真正把单机直接送上 OOM 断头台的，是 Prefill 阶段的**瞬时中间激活显存**！回顾第 @sec-ch02 章的 SwiGLU 前馈网络：输入 $[S, 8{,}192]$ 经过门控矩阵 $W_{\mathrm{gate}}$ 与上投影矩阵 $W_{\mathrm{up}}$ 升维至宽度 $d_{\mathrm{ffn}} = 28{,}672$。如果不在序列维度做切分，仅仅单个中间张量 $[1{,}048{,}576, 28{,}672]$ 在 FP16 下就重达 **$56.00\,\mathrm{GiB}$**，门控与上投影两个并行张量合起来更是高达 **$112.00\,\mathrm{GiB}$**（即使按 $\mathrm{TP} = 8$ 切分，叠加注意力输入、QKV 投影、残差缓冲与碎片预留后，单卡峰值激活仍轻松击穿剩余安全水位；而且单台 8 卡跑完 $1\mathrm{M}$ 词元的 $O(S^2)$ 因果注意力 Prefill 耗时动辄数十秒，远远超过交互式 TTFT 容忍极限）！
+
+此时，张量并行因为 $H_{\mathrm{KV}} = 8$ 与跨机通信墙无法继续横向扩容，流水线并行又完全无法降低单条超长请求的 TTFT。唯一的出路，是直接沿着**序列长度维度 $S$** 把这一条百万词元的请求切分到 $P$ 张（甚至跨多台服务器的 $32 \sim 64$ 张）GPU 上并行处理——这就是**上下文并行（Context Parallelism, CP）**。
+
+对于线性层投影（QKV、$W_O$、SwiGLU）以及 RMSNorm、残差连接而言，所有词元彼此独立，沿序列维切成 $P$ 份（每卡仅处理 $S / P$ 个词元）后，激活体积直接缩小 $P$ 倍且计算**严格零通信**！整座 Transformer 唯一打破词元独立性的障碍，只有需要跨全序列交互的**自注意力模块（Self-Attention）**：第 $i$ 段的查询向量 $Q_i$ 必须与前面所有段的键 $K_j$ 和值 $V_j$（$j \le i$）做点积打分和加权聚合。围绕如何优雅、高效地跨卡完成这一注意力交互，工业界演化出了两大截然不同的核心架构：**DeepSpeed-Ulysses** 与 **Ring Attention**。
+
+---
+
+## DeepSpeed-Ulysses：借 `All-to-All` 实现头维重排 {#sec-ch19-ulysses}
+
+@jacobs2023ulysses 提出的 **DeepSpeed-Ulysses** 采用了一种极具“降维打击”美感的分布式转置思路：既然在序列切分状态下没法直接算完整长度的注意力，而在**注意力头切分（Head Sharding）**状态下每个头自己就能闭门算完从 $1$ 到 $S$ 的整条序列，那我们就在进入注意力算子之前，通过一次集合通信把张量的切分维度从“按序列切”瞬间翻转成“按头切”！
+
+具体而言，在 $P$ 张卡组成的 Ulysses 通信组中，每层注意力只需执行四步简洁操作：
+
+1. 进入注意力前，各卡已完成本地 QKV 线性投影与 RoPE 旋转，各自持有局部序列切片的完整多头张量，形状为 $[S / P,\, H,\, d_h]$（对 GQA 而言，K 与 V 的头数为 $H_{\mathrm{KV}}$）。
+2. 执行第一组 **`All-to-All`** 通信（分别作用于 $Q, K, V$），将张量布局重排为 $[S,\, H / P,\, d_h]$——现在，每张 GPU 手中都攒齐了**全序列长度 $S$**，但只负责其中 $H / P$ 个注意力头！
+3. 各卡在本地直接调用高度优化的单卡 FlashAttention 内核（第 @sec-ch08 章），零通信、无任何逻辑改动地算完所辖注意力头的全序列因果注意力，产出 $[S,\, H / P,\, d_h]$。
+4. 执行最后一次反向 **`All-to-All`** 通信，将输出张量布局翻回序列切分态 $[S / P,\, H,\, d_h]$，无缝交接给后续的 $W_O$ 投影、残差与 SwiGLU 线性层。
+
+Ulysses 拥有一项令工程师拍案叫绝的通信优势：让我们核算单卡每层在 $4$ 次 `All-to-All` 中发出的总字节数。设全量 $Q, K, V, O$ 合计宽度为 $(2 H_Q + 2 H_{\mathrm{KV}}) d_h$，每张卡本就只持有全序列的 $1/P$，且发往其余 $P - 1$ 张卡的比例为 $(P - 1)/P$，故每卡单层总注入流量为：
+
+$$
+V_{\mathrm{Ulysses}} = \frac{P - 1}{P} \cdot \frac{S}{P} \cdot (2 H_Q + 2 H_{\mathrm{KV}}) \cdot d_h \cdot b \propto \mathbf{O\!\left(\frac{S}{P}\right)}
+$$ {#eq-ch19-ulysses-comm}
+
+请注意分母上那个耀眼的 $P$：**当序列总长 $S$ 固定时，随着卡数 $P$ 增大，每张卡的通信总字节数反而是按 $1/P$ 严格递减的**！更难得的是，它对底层 FlashAttention 内核零侵入，且因果掩码在每张卡本地天然完全均衡（每卡都要算完整的下三角，绝无掉队慢节点）。
+
+可天下没有十全十美的银弹。Ulysses 有一道致命的阿喀琉斯之踵——**头数整除上限约束**！为了把注意力头不重复地分给 $P$ 张卡，并行度 $P$ 必须整除注意力头数。在现代 GQA 模型（如 `Llama-3-70B`，$H_{\mathrm{KV}} = 8$）上，如果不允许复制 KV 头，Ulysses 的并行度被死死锁在 **$P \le H_{\mathrm{KV}} = 8$**；哪怕像第 @sec-ch14 章那样容忍 KV 头复制（增加显存与通信开销），其绝对物理天花板依然锁死在查询头数 **$P \le H_Q = 64$**！对于需要扩展到上百张 GPU 的超长上下文集群，或面对每层只有极少头数甚至单头等效架构（如第 @sec-ch18 章的矩阵吸收 MLA）时，Ulysses 便无计可施。
+
+---
+
+## Ring Attention：环形点对点传递与分布式 Online Softmax {#sec-ch19-ring-attention}
+
+打破头数上限锁死的方案，是 @liu2023ringattention 提出的 **Ring Attention**。它的核心哲学是将第 @sec-ch08 章单卡 FlashAttention 的**分块 Online Softmax** 直接升维到分布式多卡集群上：**每张卡始终死守自己的局部 Query 块 $Q_r$ 不动，不再改变头维切分，而是让 $P$ 份局部 $(K_j, V_j)$ 块沿着一个逻辑单向环依次在所有卡之间传递一圈！**
+
+![超长上下文并行（CP=4）：DeepSpeed-Ulysses 与 Ring Attention 通信范式对比](../assets/figures/ch19-ulysses-vs-ring.svg){#fig-ch19-ulysses-ring}
+
+对照 @fig-ch19-ulysses-ring 的左右两栏，Ring Attention 的运行节拍清晰如钟表：在全部 $P$ 个时间步（Step $0, 1, \dots, P - 1$）中，第 $r$ 张 GPU 始终保存着属于自己局部序列块的 $Q_r$ 以及动态维护的 Online Softmax 运行统计量——当前局部最大值 $m_r$、指数归一化分母 $l_r$ 与未归一化加权输出累加器 $O_r$。在第 $s$ 步中，GPU $r$ 一边用当前驻留在本地的 $(K_{\mathrm{cur}}, V_{\mathrm{cur}})$ 块执行一次标准单卡分块 FlashAttention 并按 Online Softmax 递推公式更新 $(m_r, l_r, O_r)$，**同时在独立的异步通信流上通过点对点操作（P2P Send/Recv）把当前 $(K_{\mathrm{cur}}, V_{\mathrm{cur}})$ 发送给环上的下一家 GPU $(r + 1) \bmod P$，并从上一家 GPU $(r - 1) \bmod P$ 接收下一拍要用到的 $(K_{\mathrm{next}}, V_{\mathrm{next}})$！**
+
+当全部 $P$ 步绕环一周结束时，每一张 GPU 上的 $Q_r$ 都已经与整条序列的全部 $P$ 份 KV 块完成过精确交互，且全程只需在末尾用 $O_r / l_r$ 归一化一次，数学结果与单卡全局注意力分毫不差。更关键的是，Ring Attention **彻底摆脱了任何头数整除限制**——哪怕模型采用 $H_{\mathrm{KV}} = 1$ 的 MQA，只要序列长度 $S$ 足够长，依然可以自由扩展到 $P = 64$ 乃至数百张 GPU！
+
+那么，Ring Attention 异步传递 KV 块的通信时间，究竟什么时候能被本地注意力计算时间 **100% 彻底隐藏**？我们可以直接从第一性原理推导出它的**临界序列长度公式 $S_{\min}$**！
+
+假设经过负载均衡后（见下一节），每张 GPU 在单个环形步内承担的平均因果注意力计算量为全因果算力 $2 H_Q d_h S^2$ 的 $1 / P^2$，即 $\mathrm{FLOPs}_{\mathrm{step}} = 2 H_Q d_h (S / P)^2$（每次乘加记 $2$ FLOPs，QKV 双次矩阵乘共 $4$ 倍乘以因果下三角 $1/2$ 得系数 $2$）；在单卡有效算力 $C_{\mathrm{eff}}$ 下，单步计算耗时为 $T_{\mathrm{comp}} = 2 H_Q d_h (S / P)^2 / C_{\mathrm{eff}}$。与此同时，该步沿单向环发出的单个本地 KV 块体积为 $2 H_{\mathrm{KV}} d_h (S / P) \cdot b$ 字节，在单向 P2P 互联带宽 $B_{\mathrm{link}}$ 下，单步通信耗时为 $T_{\mathrm{comm}} = 2 H_{\mathrm{KV}} d_h (S / P) b / B_{\mathrm{link}}$。令 $T_{\mathrm{comp}} \ge T_{\mathrm{comm}}$，两边消去公共项 $2 d_h (S / P)$，立即可得一个极其优美的闭式判据：
+
+$$
+\frac{S}{P} \ge \frac{H_{\mathrm{KV}} \cdot b \cdot C_{\mathrm{eff}}}{H_Q \cdot B_{\mathrm{link}}}
+\quad \Longleftrightarrow \quad
+S_{\min} = P \cdot \frac{H_{\mathrm{KV}} \cdot b \cdot C_{\mathrm{eff}}}{H_Q \cdot B_{\mathrm{link}}}
+$$ {#eq-ch19-ring-smin}
+
+把 `Llama-3-70B`（$H_Q = 64, H_{\mathrm{KV}} = 8, b = 2\,\mathrm{B}$）、单卡有效 FlashAttention 算力 $C_{\mathrm{eff}} = 500\,\mathrm{TFLOPS}$ 与跨机 $400\,\mathrm{Gbps}$ RDMA 带宽 $B_{\mathrm{link}} = 50\,\mathrm{GB/s}$ 代入 @eq-ch19-ring-smin 做 `[解析估算]`：
+
+$$
+\frac{S_{\min}}{P} = \frac{8 \times 2 \times 5 \times 10^{14}}{64 \times 5 \times 10^{10}} = \mathbf{2{,}500\;\text{词元/卡}}
+$$ {#eq-ch19-smin-num}
+
+这是一个惊人的工程洞察：**GQA 的 $8:1$ 分组比天然把 Ring Attention 的通信计算比降低了 $8$ 倍！** 只要每张 GPU 分到的局部序列不少于区区 $2{,}500$ 个词元（对 $P = 64$ 卡而言总长度仅需 $S \ge 160{,}000$），跨机 $400\,\mathrm{Gbps}$ 环形 KV 传递就能被本地 FlashAttention 算力 **100% 完全隐藏**！反之，若在较短序列（如 $S = 32\mathrm{K}$、$P = 64$，$S / P = 512 < 2{,}500$）下强跑大环，通信就会显著暴露。
+
+---
+
+## 因果掩码负载失衡危机与 Zig-Zag 对称切分算法 {#sec-ch19-zigzag}
+
+如果按照最直觉的方式把序列按连续时间段落切成 $P$ 块（Rank $0$ 拿第 $0$ 段，Rank $1$ 拿第 $1$ 段……Rank $P - 1$ 拿最后一段）直接套进 Ring Attention，系统立刻会掉进一个巨大的性能陷阱：**自回归因果掩码（Causal Mask）导致的剧烈负载不均**！
+
+原因在几何上一目了然：因果掩码规定位于时间步 $i$ 的查询只能关注 $j \le i$ 的历史键值。如果采用**朴素连续切分（Contiguous Split）**，拿着整条文档最开头段落的 Rank $0$ 只能看见自己那半个小下三角（其余 $P - 1$ 步收到的都是“未来”的 KV 块，全部被因果掩码直接跳过零计算！）；而拿着文档最末尾段落的 Rank $P - 1$ 却必须老老实实算完前面全部 $P - 1$ 个完整正方形历史块外加自己的半个下三角！
+
+让我们用初等面积公式精算这一失衡程度。把完整序列均分为 $2P$ 个微块（编号 $0, 1, \dots, 2P - 1$），记单块全方形计算量为 $1$ 单位，则微块 $c$ 的因果有效计算面积恰好为 $c + 0.5$（前面 $c$ 个完整过去块加上自身 $0.5$ 下三角）。在连续切分下，Rank $r$ 拥有连续两块 $\{2r,\, 2r + 1\}$，面积之和为 $4r + 2$：最轻的 Rank $0$ 仅算 $2$ 格，而最重的 Rank $P - 1$ 要算 $4P - 2$ 格，全网均值为 $2P$ 格。于是最重卡与最轻卡的悬殊比值高达 **$2P - 1$**（$P = 8$ 时达惊人的 **$15.00\times$**！），最重卡相对均值的木桶失衡度高达：
+
+$$
+\text{Imbalance}_{\mathrm{contig}} = \frac{4P - 2}{2P} = \frac{2P - 1}{P}
+$$ {#eq-ch19-contig-imbalance}
+
+对于 $P = 4$，失衡度为 $1.75\times$；对于 $P = 8$，高达 **$1.875\times$**；随着 $P$ 增大，整套集群将有近 **$50\%$** 的昂贵算力在等待最末那张卡的漫长计算中白白蒸干！
+
+破局的解法优雅得像小学数学里的高斯求和（$1 + 100 = 2 + 99 = \dots$）——工业界广泛采用的 **Zig-Zag Ring Attention**（亦与 Striped Attention @brandon2023striped 一脉相承）：不再把连续的两块分给同一张卡，而是将 $2P$ 个微块**首尾对称配对**，令第 $r$ 张 GPU 持有编号为 **$\{r,\, 2P - 1 - r\}$** 的一前一后两块！
+
+验证一下每张卡的总有效因果计算面积：
+
+$$
+W_{\mathrm{ZigZag}}(r) = (r + 0.5) + \big((2P - 1 - r) + 0.5\big) = \mathbf{2P} \qquad (\forall\, r \in \{0, 1, \dots, P - 1\})
+$$ {#eq-ch19-zigzag-proof}
+
+自变量 $r$ 在加号两边被一正一负精确抵消！无论你是第 $0$ 号卡（拿着最轻的 $0$ 号块与最重的 $2P - 1$ 号块），还是正中间的卡（拿着两块中等重量的中部块），**全集群每一张 GPU 承担的因果注意力 FLOPs 严格分毫不差、绝对相等**，木桶失衡度瞬间从 $1.875\times$ 归零至完美的 **$1.000\times$**！
+
+![因果掩码负载均衡（P=4，8 块切分）：连续切分（失衡 1.75x）vs Zig-Zag 对称切分（1.00x）](../assets/figures/ch19-zigzag-load-balance.svg){#fig-ch19-zigzag}
+
+更进一步，结合本节与第 @sec-ch19-ulysses 节的互补特性，工业界前沿框架（如 **USP: Unified Sequence Parallelism**, @fang2024usp）将两者融合成了终极的**二维混合上下文并行**：在一台 8 卡 NVLink 服务器内部开启 **Ulysses**（利用超高机内带宽迅速完成 `All-to-All` 且刚好不超过 $H_{\mathrm{KV}} = 8$ 上限），而在跨服务器节点之间则套上一层 **Zig-Zag Ring Attention**（把跨机通信转化为单向 P2P 环并与计算 $100\%$ 异步重叠），同时吃满机内带宽与跨机无限扩展红利！
+
+---
+
+## 可复现验证：Ulysses、Ring Attention 与 Zig-Zag 数值及扩展性分析 {#sec-ch19-experiments}
+
+仓库配套脚本 `scripts/m4_distributed_sim.py` 对本章全部数学与系统结论进行了严格的 `[数值验证]` 与 `[解析估算]`。首先，在 $S = 16, P = 4, H = 4, d_h = 8$ 的受控测试中，脚本同时实现了单卡精确因果注意力基准、DeepSpeed-Ulysses（两次 `All-to-All` 重排）、连续切分 Ring Attention 与 Zig-Zag Ring Attention（含完整分布式 Online Softmax 归约）：
+
+```text
+[Ch19-2] Ulysses & Ring Attention (Contiguous & Zig-Zag) Equivalence
+  Ulysses Max Abs Diff        : 0.0000000000e+00
+  Ring Contiguous Max Abs Diff: 1.1102230246e-16
+  Ring Zig-Zag Max Abs Diff   : 1.6653345369e-16
+
+[Ch19-3] Causal Attention Load Balance (P=8)
+  Contiguous Sequence Split  | Min= 2.0 | Mean=16.0 | Max=30.0 | Max/Mean=1.875x | Max/Min=15.00x
+  Zig-Zag Striped Split      | Min=16.0 | Mean=16.0 | Max=16.0 | Max/Mean=1.000x | Max/Min= 1.00x
+```
+
+数值校验清晰证实：无论是 Ulysses 的头维重排，还是 Zig-Zag 打散序列顺序后的分布式分块 Online Softmax，最终还原出的因果注意力输出与单卡全矩阵基准的误差均在 $1.7 \times 10^{-16}$ 机器精度之内，严格无损。紧接着，@tbl-ch19-scaling 汇总了 `Llama-3-70B` 在 $1\mathrm{M}$ 超长上下文（$1{,}048{,}576$ 词元）、$400\,\mathrm{Gbps}$（$50\,\mathrm{GB/s}$）跨机 RDMA 与单卡 $500\,\mathrm{TFLOPS}$ 有效算力下的扩展性实算对比（`[解析估算]`）：
+
+| CP 并行度 $P$ | Ulysses 无 KV 复制 | Ulysses 每卡流量（MB） | Ring 每卡总流量（MB） | Ring 单步计算 / 通信（ms） | Ring 隐藏率 / 临界 $S_{\min}$ |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| $2$ | 支持 | $9{,}663.7$ | $2{,}147.5$ | $9{,}007.20$ / $42.95$ | $100.0\%$ / $5{,}000$ |
+| $4$ | 支持 | $7{,}247.8$ | $3{,}221.2$ | $2{,}251.80$ / $21.47$ | $100.0\%$ / $10{,}000$ |
+| $8$ | 支持 | $4{,}227.9$ | $3{,}758.1$ | $562.95$ / $10.74$ | $100.0\%$ / $20{,}000$ |
+| $16$ | 不支持（需复制） | $2{,}516.6$ | $4{,}026.5$ | $140.74$ / $5.37$ | $100.0\%$ / $40{,}000$ |
+| $32$ | 不支持（需复制） | $1{,}560.3$ | $4{,}160.7$ | $35.18$ / $2.68$ | $100.0\%$ / $80{,}000$ |
+| $64$ | 不支持（需复制） | $1{,}057.0$ | $4{,}227.9$ | $8.80$ / $1.34$ | $100.0\%$ / $160{,}000$ |
+
+: `Llama-3-70B`（$1\mathrm{M}$ 词元单层 Prefill，$400\,\mathrm{Gbps}$ RDMA，$500\,\mathrm{TFLOPS}$）下 Ulysses 与 Zig-Zag Ring Attention 扩展性对照（`scripts/m4_distributed_sim.py` `[解析估算]`） {#tbl-ch19-scaling}
+
+观察 @tbl-ch19-scaling 中两条演化曲线的交错之美：随着 $P$ 从 $2$ 增至 $64$，Ulysses 虽然每卡总通信量持续下降（从 $9.66\,\mathrm{GB}$ 降至 $1.06\,\mathrm{GB}$），但在 $P > 8$ 时即触发 GQA KV 复制且 `All-to-All` 同步难以与注意力完全重叠；而 Ring Attention 虽然每卡总环绕流量收敛在 $\approx 4.23\,\mathrm{GB}$（即单层 $1\mathrm{M}$ 词元 KV 总大小 $4.29\,\mathrm{GB}$ 的 $(P-1)/P$），却借由单向 P2P 异步流水与 $O((S/P)^2)$ 计算优势，即使在 $P = 64$ 张卡上单步计算（$8.80\,\mathrm{ms}$）依然远超单步通信（$1.34\,\mathrm{ms}$），实现 **100% 通信隐藏**，把原本单机难以企及的百万词元长上下文 Prefill 平滑拆解到了多机集群之上！
+
+---
+
+## 本章小结与第三篇收官 {#sec-ch19-summary}
+
+本章为全书第三篇“超越单卡——分布式并行与超大规模架构”画上了完整的句号。面对单条长达 $100$ 万词元的超长上下文请求，我们从 $320\,\mathrm{GiB}$ KV Cache 与 $112\,\mathrm{GiB}$ 单层 SwiGLU 激活的显存爆炸账本出发，引入了沿序列长度切分的上下文并行（CP）；随后依次拆解了以 `All-to-All` 翻转维度、通信量按 $1/P$ 递减但受限于头数的 DeepSpeed-Ulysses，以及摆脱头数束缚、将 FlashAttention 的分块 Online Softmax 延伸到多卡环路的 Ring Attention；最后用首尾对称配对的 Zig-Zag 算法把因果掩码下高达 $1.875\times$ 的木桶负载失衡精准归零至 $1.000\times$，并给出了机内 Ulysses 加跨机 Zig-Zag Ring 的统一工程实践。
+
+回望整个第三篇（第 @sec-ch14 章至本章），我们已经建立起横跨千卡集群的五维并行与压缩武器库：节点内压延迟的 **TP / SP**、跨节点破容量的 **PP**、隔绝计算与访存互伤的 **PD 物理解耦**、打破容量算力耦合的 **MoE / EP**、突破并发显存极限的 **MLA**，以及攻克百万词元长文本的 **CP / Ring Attention**。接下来在全书最后一篇——**第四篇：走向生产（第 @sec-ch20 章至第 @sec-ch24 章）**中，我们将把目光转向真实商业化线上服务的“最后一公里”：如何用有限状态机与 XGrammar 保证 Agent 工具调用输出 100% 合法 JSON 而不拖慢解码？多模态与超长思维链（CoT）带来了怎样的新调度难题？百实例集群网关又该如何通过 KV-Aware 路由与全链路 Profiling 守住每一毫秒的 SLA 与商业成本底线？让我们迈入第 @sec-ch20 章！
+
+---
+
+## 本章习题 {#sec-ch19-exercises}
+
+1. **★ 百万词元多模型 KV 显存对比核算**：分别对 `Llama-3-70B`（GQA-8，FP16 单词元 $320\,\mathrm{KiB}$）与 `DeepSeek-V3`（MLA $576$ 维，FP16 单词元 $68.625\,\mathrm{KiB}$，即 $70{,}272\,\mathrm{B}$）核算单条 $S = 1{,}048{,}576$（$1\mathrm{M}$）词元请求的完整 KV Cache 体积（单位：$\mathrm{GiB}$），并分析若采用 $8$ 卡 H100 节点，两者各自在单机内为模型权重与激活留下的显存压力差异。
+2. **★ Zig-Zag 序列索引手工构造与负载均衡验算**：设总序列长度 $S = 32$ 词元、并行卡数 $P = 4$。请写出将序列切分为 $2P = 8$ 个微块（每块 $4$ 个词元）后，Rank $0, 1, 2, 3$ 在 **Zig-Zag 切分**下各自持有的具体词元位置下标集合，并直接累加每张卡上所有词元需要关注的因果历史词元总数 $\sum_{i \in \mathcal{I}_r} (i + 1)$，检验四张卡的精确点积运算次数是否完全相等！
+3. **★★ Ring Attention 通信隐藏临界长度敏感度分析**：套用 @eq-ch19-ring-smin，现将模型从 `Llama-3-70B`（GQA-8，$H_Q = 64, H_{\mathrm{KV}} = 8$）换回没有 GQA 的传统 **MHA-64**（$H_Q = 64, H_{\mathrm{KV}} = 64$），其余硬件条件保持 $C_{\mathrm{eff}} = 500\,\mathrm{TFLOPS}$、$B_{\mathrm{link}} = 50\,\mathrm{GB/s}$（$400\,\mathrm{Gbps}$ RDMA）、FP16（$b = 2\,\mathrm{B}$）。请计算此时每卡需要至少分到多少词元（$S_{\min} / P$）才能完全隐藏环形通信；在 $P = 64$ 时对应的总序列门槛 $S_{\min}$ 变为多少？借此解释为何 GQA 与 MLA 是超长上下文 Ring Attention 能够高效跨机扩展的关键推手。
+4. **★★ 短序列大并行度下的暴露通信核算**：根据 @tbl-ch19-scaling 相同的硬件与 `Llama-3-70B` 参数，假设集群以 $P = 64$ 路 Zig-Zag Ring Attention 处理一条较短的 $S = 32{,}768$（$32\mathrm{K}$）上下文请求。请精确计算每个环形步的本地计算时间 $T_{\mathrm{comp}}$、单步跨机 KV 传输时间 $T_{\mathrm{comm}}$（单位：$\mathrm{ms}$）以及通信隐藏率，并说明为何该场景下应改用更小的 $P$ 或机内 Ulysses。
+5. **★★★ 统一序列并行（USP）跨机拓扑设计**：现有一个由 $4$ 台 8 卡 H100 服务器（共 $32$ 张 GPU，机内 NVLink 4.0 有效单向 $450\,\mathrm{GB/s}$，跨机每卡配备 $400\,\mathrm{Gbps} = 50\,\mathrm{GB/s}$ InfiniBand RDMA）组成的集群，需要为 `Llama-3-70B`（$H_{\mathrm{KV}} = 8$）的 $1\mathrm{M}$ 词元 Prefill 设计最优的上下文并行拓扑。请比较三种方案的通信开销与头数约束：（a）全集群 $P = 32$ 纯 Ulysses；（b）全集群 $P = 32$ 纯 Zig-Zag Ring Attention；（c）**USP 混合拓扑（机内 $P_{\mathrm{Ulysses}} = 8$ × 跨机 $P_{\mathrm{Ring}} = 4$）**，说明方案（c）为何在工程上兼具最优网络利用率与零 KV 复制。
+
+---
+
+## 延伸阅读
+
+- **DeepSpeed-Ulysses 原论文**：@jacobs2023ulysses 提出基于 `All-to-All` 的头维重排长序列并行方案，奠定了节点内低通信序列并行的基础。
+- **Ring Attention 与 Striped / Zig-Zag 均衡**：@liu2023ringattention 首次将分块 Online Softmax 拓展为跨卡环形异步重叠计算；@brandon2023striped 深入剖析了因果掩码下的负载失衡并系统论证了条带对称切分带来的近 $2\times$ 实测加速。
+- **USP 统一序列并行框架**：@fang2024usp 系统整合了 Ulysses 与 Ring Attention 形成二维可调混合并行，是当前主流开源超长上下文引擎（如 vLLM / Ring-Flash-Attn）的核心参考架构。

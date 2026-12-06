@@ -1,0 +1,141 @@
+# 全链路性能工程：Profiling、SLA 压测与 Goodput 调优 {#sec-ch23}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，建议先通览全书第 @sec-ch01 章确立的五大核心指标（TTFT / ITL / TPOT / 吞吐 / Goodput）、第 @sec-ch03 章的 Roofline 硬件模型、第 @sec-ch09 章的 CPU 发射墙与第 @sec-ch16 章的 PD 解耦权衡。在真实的商业化线上运维中，最危险的陷阱莫过于“盲人摸象式调优”——监控大盘刚报 P99 延迟飙升，工程师凭直觉一会儿盲目调大 `max_num_batched_tokens`，一会儿盲目加卡扩 TP，结果往往南辕北辙、甚至让延迟更差。
+
+本章将为你建立一套从观测定位、科学压测到商业成本核算的全链路性能工程方法论。我们首先建立“自顶向下”的系统排障漏斗，手把手拆解 **Nsight Systems（`nsys`）** 与 **PyTorch Profiler** 时间线火焰图的读法，一眼识破 CPU 发射墙、NCCL 通信墙与 HBM 显存墙；随后纠正业界最常见的静态离线压测误区，建立基于**泊松到达（Poisson Arrival）**、真实长度分布回放以及严格隔离预热与稳态期的科学压测规范；接着通过离散事件仿真绘出严苛 SLA 红线下的 **TTFT / TPOT / Goodput 帕累托前沿**；最后落回到技术负责人每天必须算清的商业账本——将服务器折旧、机房能耗 PUE、集群潮汐利用率与有效吞吐贯通，精确核算出**每百万输入/输出词元的盈亏平衡推理成本**。
+:::
+
+如果把大模型推理引擎比作一台高速运转的 F1 赛车，前二十二章我们亲手打造了它的引擎、变速箱、悬挂与气动套件；而本章要解决的，是如何成为一名冷静精准的**赛道性能工程师**——只凭遥测曲线和几毫秒的底层采样轨迹，就能立刻判断赛车究竟是卡在轮胎抓地力（HBM 带宽）、进气效率（Tensor Core 算力）、换挡延迟（CPU 发射），还是车队无线电同步阻塞（NCCL 通信）。
+
+---
+
+## 自顶向下的性能定位与火焰图瓶颈解剖 {#sec-ch23-profiling}
+
+面对线上突发的延迟告警，成熟的系统工程师绝不会一上来就盲目修改底层 CUDA 核，而是严格遵循“**宏观指标缩圈 $\to$ 时间线火焰图定性 $\to$ Roofline 与硬参数核验**”的三步排障漏斗。
+
+第一步是在引擎暴露的 Prometheus `/metrics` 遥测大盘上拆分端到端延迟。将一条请求的完整首字延迟分解为 $\mathrm{TTFT} = T_{\mathrm{queue}} + T_{\mathrm{prefill}}$，并同步观察 `kv_cache_usage_perc` 与 `num_preemptions_total` 四项指标，往往在 $30$ 秒内就能锁定故障子系统：如果 `TTFT` 飙升但纯计算耗时 `T_prefill` 正常，说明瓶颈在**排队等待（过载或调度器拥堵）**；如果 `ITL` 呈周期性剧烈尖刺且伴随 `num_preemptions_total` 上升，说明触发了**显存水位击穿与抢占重算**或**未分块的长 Prefill 阻塞**；只有当排队极短、显存充裕、单步纯执行时间却依然远超 Roofline 理论下界时，我们才需要动用第二层的终极显微镜——**Nsight Systems（`nsys`）** 与 **PyTorch Profiler**！
+
+在真实 GPU 服务器上，一条精简可控的 `nsys` 采集命令通常只抓取稳态运行期间的短短 $1 \sim 2$ 秒（避免把首次模型加载与 JIT 编译混进轨迹文件导致报告膨胀至数十 GB）：
+
+```bash
+nsys profile \
+  --trace=cuda,nvtx,osrt \
+  --cuda-graph-trace=node \
+  --delay=30 --duration=2 \
+  -o serve_steady_trace \
+  python -m vllm.entrypoints.openai.api_server --model ...
+```
+
+打开采集出的时间线视图（Timeline / Flame Graph）后，你不需要认识成百上千个晦涩的 CUDA 核函数名——只需盯住 GPU 执行流（CUDA Stream）上不同颜色色块的排布密度与空隙，就能瞬间把所有推理性能瓶颈归类为 @fig-ch23-flamegraph-anatomy 中的四大典型画像。
+
+![Nsight Systems / PyTorch Profiler 四类典型推理瓶颈时间线解剖示意](../assets/figures/ch23-flamegraph-bottlenecks.svg){#fig-ch23-flamegraph-anatomy}
+
+对照 @fig-ch23-flamegraph-anatomy 的四条时间轨，每一类瓶颈都有着独一无二的视觉指纹：
+
+第一类是 **CPU 发射墙（Host Launch Bound，第 1 轨）**。时间线上 GPU 硬件流里到处是刺眼的空白间隙（空泡占比高达 $66\%$），每两块极窄的蓝色小算子之间都隔着一大段空白；抬头看上方的 CPU 线程轨，却发现 Python 解释器或 `cudaLaunchKernel` 正忙得热火朝天。这说明 GPU 压根没吃饱，全在苦等 CPU 派发任务——对策正如第 @sec-ch09 章所述：启用 **CUDA Graph 静态图捕获**、合并零碎算子（算子融合），以及将分词器（Tokenizer）和 HTTP 序列化彻底剥离至独立异步进程。
+
+第二类是 **健康 Decode 态（HBM Bandwidth Bound，第 2 轨）**。GPU 算子首尾紧咬、空泡率低于 $3\%$，虽然 Nsight Compute 视角下 Tensor Core 算力利用率看似不高，但 HBM 带宽利用率高达 $74\%+$（接近芯片 Roofline 带宽斜坡上限）。请切记：**这绝非故障，而是中小批自回归解码的理想健康态！** 要进一步提速，方向只能是“减少搬运字节”——采用 W4A16/FP8 量化（第 @sec-ch10 章、第 @sec-ch11 章）、投机采样（第 @sec-ch12 章）或扩大有效批大小以平摊权重读取。
+
+第三类是 **NCCL 集合通信墙（Communication Bound，第 3 轨）**。GPU 执行流里超过一半的时间（$58\%$）被大片醒目的 `ncclKernel_AllReduce` 或 `ncclKernel_AllToAll` 色块霸占，算子之间被迫频繁同步等待。这通常意味着系统误将张量并行跨越了慢速 PCIe / 以太网边界（第 @sec-ch14 章），或未开启 MoE 双微批算传重叠 TBO（第 @sec-ch17 章）。对策极其明确：严格把 TP 锁死在 NVLink 域内，跨机改用 PP / PD 解耦，并在 MoE 中启用通信计算重叠与负载均衡。
+
+第四类是 **健康 Prefill 态（Compute Bound，第 4 轨）**。时间线被厚实饱满的 `cutlass_gemm` 与 `flash_fwd` Tensor Core 大块算子填满，有效计算占比高达 $78\%$ 以上——此时算子已稳稳顶在 Roofline 屋顶水平线上，唯有升级原生低精度 Tensor Core（FP8 / FP4）或扩大硬件算力并行度（如 Context Parallelism）才能继续压缩耗时。
+
+---
+
+## 科学压测方法论：泊松到达、分布回放与预热隔离 {#sec-ch23-benchmarking}
+
+如果说 Profiling 解决的是“往微观看清一根针”，那么**科学压测（Scientific Benchmarking）**解决的就是“往宏观看准整座大厦的真实承重极限”。工业界新手最常犯的三大“伪压测”错误，往往会让上线前看似光鲜的跑分报告在真实流量面前一夜崩盘：
+
+第一大误区是**用固定并发闭环（Closed-Loop Fixed Concurrency）假装真实开放到达（Open-Loop Poisson Arrival）**。在闭环压测里，客户端启动固定 $32$ 个协程，每个协程收到回复后再发下一条请求——一旦服务端变慢，客户端就会自动跟着慢下来，队列永远不会失控堆积！而真实线上用户是完全独立、互不商量的**开放到达过程**：请求到达时间间隔服从参数为平均到达速率 $\lambda$（req/s）的**指数分布（泊松到达，Poisson Process）**：
+
+$$
+P(\Delta t > x) = e^{-\lambda x}, \qquad \mathbb{E}[\Delta t] = \frac{1}{\lambda}
+$$ {#eq-ch23-poisson}
+
+泊松到达天然带有随机突发性（Bursty Arrivals）：即便平均每秒只来 $4$ 条请求，某一秒里依然可能同时涌进 $9$ 条请求瞬间击穿排队阈值。只有用开放式泊松到达（或直接重放线上真实脱敏请求的时间戳与长度对分布），才能测出系统真实的**尾延迟失稳拐点（Tail Latency Knee）**！
+
+第二大误区是**用等长合成流量（如全部固定输入 512、输出 128）替代真实异构重尾分布**。如第 @sec-ch06 章与第 @sec-ch21 章所见，推理系统的真正杀手是“长短请求混杂导致的队头阻塞”与“长尾输出引发的显存潮汐”。全部等长输入输出掩盖了连续批处理的碎片波动、Chunked Prefill 的调度权衡以及抢占重算风险，测出的吞吐往往虚高 $30\% \sim 60\%$。
+
+第三大误区是**将冷启动预热期与稳态测量期混为一谈**。正如附录 @sec-appendix-repro 的实验铁律所强调，服务刚启动的前几十条请求往往夹杂着权重页故障加载、Triton/FlashInfer 内核 JIT 编译、CUDA Graph 动态桶捕获以及前缀缓存冷启动。一份严谨的基准实验必须显式执行三段式切分：**丢弃前段预热窗口（Warmup Window） $\to$ 采集足够长样本的稳态窗口（Steady-State Window） $\to$ 剔除末尾排空残尾（Cooldown）**，并同步汇报代码版本哈希、模型权重修订号、量化精度、硬件拓扑与 P50/P90/P99 分位全貌。
+
+---
+
+## TTFT / TPOT / Goodput 帕累托前沿调优 {#sec-ch23-pareto}
+
+压测数据采集回来之后，面对“提高吞吐”与“压低延迟”这对天然冤家，究竟该用哪一个终极指标来给不同架构和超参组合（例如并发上限、`max_num_batched_tokens`、TP/PP/PD 拓扑）做裁决？
+
+第 @sec-ch01 章曾埋下伏笔，而在 @zhong2024distserve 中被正式确立为大模型推理核心目标函数的黄金标准，便是**服务等级协议下的有效吞吐（SLA-Constrained Goodput）**！给定业务方拍板的双重延迟红线——首字延迟上限 $\tau_{\mathrm{TTFT}}$（例如交互对话要求 $\le 500\,\mathrm{ms}$）与每输出词耗时上限 $\tau_{\mathrm{TPOT}}$（例如流畅阅读要求 $\le 50\,\mathrm{ms}$，即至少 $20\,\mathrm{tok/s}$）——系统在稳态到达速率 $\lambda$ 下的有效吞吐定义为所有**同时达标**请求的吞吐总和：
+
+$$
+\mathrm{Goodput}(\lambda) = \lambda_{\mathrm{eff}} \cdot \Pr\big(\mathrm{TTFT} \le \tau_{\mathrm{TTFT}} \;\wedge\; \mathrm{TPOT} \le \tau_{\mathrm{TPOT}}\big)
+$$ {#eq-ch23-goodput-def}
+
+<span class="evidence-tag">[离散仿真]</span> 配套脚本 `scripts/m5_production_sim.py` 在严格隔离 $80$ 条预热请求、统计 $420$ 条稳态请求的泊松到达离散仿真器上，横扫到达速率 $\lambda \in [1.5, 8.5]\,\mathrm{req/s}$，对比了等效算力预算下三种代表性架构——**混部无分块（`colocated_no_chunk`）**、**混部分块预填充（`colocated_chunk512`）**与 **PD 物理解耦（`pd_disaggregated`）**——在双峰输入（$75\%$ 中等长度 $512 \sim 1{,}024$ 词，$25\%$ 长文本 $3{,}072 \sim 4{,}096$ 词）与 $\tau_{\mathrm{TTFT}} = 500\,\mathrm{ms},\; \tau_{\mathrm{TPOT}} = 50\,\mathrm{ms}$ 下的表现，结果绘于 @fig-ch23-pareto-frontier。
+
+![泊松到达下三种服务架构的 SLA 有效吞吐 Goodput 演化与 P99 TPOT 帕累托前沿](../assets/figures/ch23-goodput-pareto-frontier.svg){#fig-ch23-pareto-frontier}
+
+请仔细品味 @fig-ch23-pareto-frontier 左右两幅图中蕴含的经典系统动力学曲线：
+
+在左图中，任何推理架构的 Goodput 都绝不会随到达速率 $\lambda$ 无限攀升，而是呈现一座险峻的**倒钟形山峰（Rise-and-Collapse）**！起初在低负载区，几乎 $100\%$ 的请求都满足 SLA，Goodput 随 $\lambda$ 线性增长；可一旦跨越某条临界拐点，排队延迟与混部干扰导致大量请求同时跌穿 $500\,\mathrm{ms}$ TTFT 或 $50\,\mathrm{ms}$ TPOT 红线，尽管引擎底层“原始裸吞吐”看起来还在涨，但用户眼里的有效 Goodput 却断崖式暴跌归零！
+
+横向对比三条曲线的帕累托前沿（右图越靠左上角代表“延迟越低且有效吞吐越高”）：**混部无分块**因为 $4\mathrm{K}$ 长输入不断撞击并发 Decode 步长，早在 $\lambda = 2.5\,\mathrm{req/s}$ 就触及天花板，峰值有效输出吞吐仅 **$581.3\,\mathrm{tok/s}$**；启用 **Chunk=512 分块预填充**后，成功削平了大部分长输入 ITL 毛刺，将帕累托前沿整体向上推升 **$+39.0\%$** 至 **$808.0\,\mathrm{tok/s}$**（$\lambda = 3.5\,\mathrm{req/s}$）；而彻底消除阶段互伤的 **PD 物理解耦** 更是把整条帕累托前沿大幅外推：在 $\lambda = 5.5\,\mathrm{req/s}$ 时仍维持 $100\%$ 达标（有效输出 $1{,}278.9\,\mathrm{tok/s}$、P99 TPOT 仅 $41.9\,\mathrm{ms}$），并在 $\lambda = 6.5\,\mathrm{req/s}$ 触及 $50\,\mathrm{ms}$ 边界（达标率 $87.1\%$、P99 TPOT $51.6\,\mathrm{ms}$）处冲出高达 **$1{,}317.1\,\mathrm{tok/s}$** 的峰值有效吞吐——相对无分块混部暴增 **$2.27\times$**！这正是系统调优的真谛：**调参数（如分块大小、并发水位）让你沿着同一条曲线爬到山顶，而架构革新（如 PD 解耦、量化、投机采样）则把整条帕累托前沿推向全新的高度。**
+
+---
+
+## 推理经济学：每百万输入/输出词元的商业成本核算 {#sec-ch23-unit-economics}
+
+走出机房、坐进商业决策会议室，技术负责人最后要回答的问题极其朴素：**如果我们自己部署一座 $8$ 卡 H100 推理节点，对外提供 API 服务，每百万输入词元和每百万输出词元的真实盈亏平衡成本究竟是多少钱？为什么全球几乎所有大模型 API 厂商给输出词元的定价都是输入词元的 $3 \sim 5$ 倍？**
+
+让我们从第一性原理拆解一台 $8 \times \text{H100 SXM5}$ 节点的全生命周期小时成本 $C_{\mathrm{hr}}$（`[解析估算]`，参数均可在 `scripts/m5_production_sim.py` 中自由替换为任意云厂商按需租价或自建机房报价）。整台节点的小时持有成本由三大块刚性支出构成：首先是**硬件资本支出折旧（CapEx Amortization）**，设整机（含 8 张 GPU、双路高频 CPU、2 TB DRAM 与 400G IB/RoCE 网卡）采购价为 $\$300{,}000$，按行业主流 $3$ 年（$3 \times 365 \times 24 = 26{,}280$ 小时）直线折旧，每小时硬件折旧为 $\$300{,}000 / 26{,}280 \approx \mathbf{\$11.42/\mathrm{hr}}$；其次是**机房电力与散热能耗（Power & PUE）**，满载整机功耗约 $10.2\,\mathrm{kW}$，乘以数据中心电源使用效率 $\mathrm{PUE} = 1.35$ 与工业电价 $\$0.12/\mathrm{kWh}$，每小时电费为 $10.2 \times 1.35 \times 0.12 \approx \mathbf{\$1.65/\mathrm{hr}}$；最后是**机柜托管与运维摊销（Hosting & Ops OpEx）**，涵盖机架空间、网络带宽与运维人力，合计约 $\mathbf{\$2.50/\mathrm{hr}}$。
+
+三项相加，这台 $8$ 卡旗舰节点不管有没有请求进来，每运转一小时都在以固定速率消耗：
+
+$$
+C_{\mathrm{hr}} = 11.42 + 1.65 + 2.50 = \mathbf{\$15.57/\mathrm{hr}} \quad (\approx \$1.95/\text{GPU}\cdot\mathrm{hr})
+$$ {#eq-ch23-hourly-cost}
+
+紧接着，把这笔每小时固定成本分摊到节点在**真实潮汐利用率 $\eta$** 下能够稳定交付的**有效输入词元速率 $R_{\mathrm{in}}^{\mathrm{eff}} = \eta \cdot R_{\mathrm{in}}^{\mathrm{peak}}$** 与**有效输出词元速率 $R_{\mathrm{out}}^{\mathrm{eff}} = \eta \cdot R_{\mathrm{out}}^{\mathrm{peak}}$** 上（设整机在满足 SLA 的稳态下峰值输入处理能力 $R_{\mathrm{in}}^{\mathrm{peak}} = 24{,}000\,\mathrm{tok/s}$、峰值输出生成能力 $R_{\mathrm{out}}^{\mathrm{peak}} = 4{,}800\,\mathrm{tok/s}$，按算力/显存时间占比分摊 $55\%$ 成本给 Prefill、$45\%$ 成本给 Decode）：
+
+$$
+\text{Cost}_{1\mathrm{M,in}} = \frac{0.55 \cdot C_{\mathrm{hr}}}{3{,}600 \cdot \eta \cdot R_{\mathrm{in}}^{\mathrm{peak}}} \times 10^6, \qquad
+\text{Cost}_{1\mathrm{M,out}} = \frac{0.45 \cdot C_{\mathrm{hr}}}{3{,}600 \cdot \eta \cdot R_{\mathrm{out}}^{\mathrm{peak}}} \times 10^6
+$$ {#eq-ch23-token-cost}
+
+@tbl-ch23-economics 给出了不同集群昼夜平均利用率 $\eta \in \{30\%, 55\%, 80\%\}$ 下的精确核算结果（`scripts/m5_production_sim.py` `[解析估算]`）：
+
+| 集群昼夜平均利用率 $\eta$ | 有效输入速率 | 有效输出速率 | 每百万输入成本 | 每百万输出成本 | 输出/输入成本比 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **$30\%$（潮汐闲置严重）** | $7{,}200\,\mathrm{tok/s}$ | $1{,}440\,\mathrm{tok/s}$ | $\$0.330$ | $\$1.351$ | $4.1\times$ |
+| **$55\%$（典型生产水平）** | $13{,}200\,\mathrm{tok/s}$ | $2{,}640\,\mathrm{tok/s}$ | **$\$0.180$** | **$\$0.737$** | **$4.1\times$** |
+| **$80\%$（混布+夜间离线填谷）** | $19{,}200\,\mathrm{tok/s}$ | $3{,}840\,\mathrm{tok/s}$ | **$\$0.124$** | **$\$0.507$** | **$4.1\times$** |
+
+: $8 \times \text{H100}$ 推理节点（$\$15.57/\mathrm{hr}$）在不同集群利用率下的每百万词元盈亏平衡成本核算（`scripts/m5_production_sim.py` `[解析估算]`） {#tbl-ch23-economics}
+
+对照 @tbl-ch23-economics，全书跨越二十三章的全部底层技术优化瞬间全部转化成了清晰可见的真金白银！首先，由于 Prefill 是吃满 Tensor Core 的高吞吐并行计算（$24{,}000\,\mathrm{tok/s}$），而 Decode 受限于 HBM 带宽天花板与 KV Cache 并发上限（$4{,}800\,\mathrm{tok/s}$），两者单位词元消耗的芯片机时天然相差约 **$4.1\times$**——这从第一性原理完美解释了全行业“输出 Token 比输入 Token 贵 $3 \sim 5$ 倍”的定价铁律！其次，请注意第一列利用率 $\eta$ 的惊人杠杆效应：如果放任集群在夜间闲置导致全天平均利用率只有 $30\%$，单位词元成本高达 $\$1.351/\mathrm{1M}$；而通过第 @sec-ch22 章的弹性 PD 角色切换与夜间离线批处理填谷将全天利用率拉升至 $80\%$，在硬件和模型代码一字未改的情况下，单百万输出词元成本便能骤降 **$62.5\%$** 至 $\$0.507$！
+
+::: {.callout-warning title="常见误区：直接用单次峰值吞吐倒推商业成本，忽略 SLA 折损与利用率天花板"}
+许多团队在估算自建推理成本时，习惯拿离线极限跑分（例如把 Batch Size 压到 $256$、TPOT 慢到 $120\,\mathrm{ms}$ 测出的极限吞吐）直接除以服务器小时费率，算出一个极其诱人的“纸面低价”。可一旦真按这个报价接单上线，为了守住 $\mathrm{TPOT} \le 50\,\mathrm{ms}$ 的 SLA 红线，有效 Goodput 立刻砍半；再乘上昼夜波峰波谷 $50\%$ 的平均利用率系数，真实单位成本会比纸面拍脑袋估算高出足足 **$3 \sim 4$ 倍**！商业核算必须永远锚定 **SLA 有效吞吐 Goodput $\times$ 全周期真实利用率 $\eta$**。
+:::
+
+---
+
+## 本章小结与下章导航 {#sec-ch23-summary}
+
+本章打通了大模型推理系统的全链路性能工程与商业经济学闭环。在微观测绘层，我们建立了自顶向下的排障漏斗，借由 Nsight Systems / PyTorch Profiler 时间线剖面清晰区分了 CPU 发射墙、HBM 带宽健康态、NCCL 通信墙与 Tensor Core 计算满载四类瓶颈特征；在宏观压测层，我们确立了基于泊松开放到达、异构长度分布回放与预热/稳态严格分离的科学压测规范，并通过离散仿真完整呈现了混部、Chunked Prefill 与 PD 解耦在双 SLA 约束下的倒钟形 Goodput 曲线与帕累托前沿；最后，我们把 $8$ 卡旗舰节点的硬件折旧、PUE 电耗与集群潮汐利用率代入闭式成本模型，量化揭示了输出词元比输入词元贵约 $4\times$ 的物理根源以及提升全天利用率带来的巨额成本杠杆。
+
+现在，我们已经集齐了构建现代大规模推理系统的全部核心拼图。在全书的收官终章（第 @sec-ch24 章）中，我们将跳出单个模块与单个算法，把前面二十三章学过的所有机制映射回当今工业界最具影响力的四大推理引擎——**vLLM、SGLang、TensorRT-LLM 与 NVIDIA Dynamo**——从三层共性抽象的制高点横评它们的设计哲学与选型矩阵，并站在硬件与算法协同演进的前沿，一同眺望未来数年的 AI 基础设施新范式。
+
+---
+
+## 本章习题 {#sec-ch23-exercises}
+
+1. **★ 开放泊松到达的突发概率核算**：某在线推理服务平均请求到达速率为 $\lambda = 5\,\mathrm{req/s}$（服从泊松过程）。请计算：（1）相邻两条请求到达时间间隔小于 $50\,\mathrm{ms}$ 的概率 $P(\Delta t < 0.05)$；（2）在任意连续 $1$ 秒窗口内，同时涌入至少 $10$ 条请求的突发概率（泊松分布 $P(K \ge 10) = 1 - \sum_{k=0}^{9} e^{-\lambda}\lambda^k / k!$），并解释为何固定间隔发送压测无法暴露这种突发排队毛刺。
+2. **★★ Goodput 盈亏与每百万词元成本敏感性**：参考 @eq-ch23-hourly-cost 与 @eq-ch23-token-cost，若某团队通过将模型从 FP16 升级为原生 FP8 量化并开启投机采样，使同一台 $\$15.57/\mathrm{hr}$ 节点的 SLA 有效峰值输出速率从 $4{,}800\,\mathrm{tok/s}$ 翻倍至 $9{,}600\,\mathrm{tok/s}$（假设输入速率、分摊比例与 $\eta = 55\%$ 均保持不变），请计算升级后的每百万输出词元成本，以及输出/输入成本比的新数值。
+3. **★★★ 扩展 `m5_production_sim.py` 探索严苛 SLA 下的架构翻转**：修改 `scripts/m5_production_sim.py` 中 `sweep_goodput_pareto` 的 SLA 门槛，对比“宽松异步场景”（$\tau_{\mathrm{TTFT}} = 1{,}500\,\mathrm{ms},\; \tau_{\mathrm{TPOT}} = 80\,\mathrm{ms}$）与“极速实时语音场景”（$\tau_{\mathrm{TTFT}} = 250\,\mathrm{ms},\; \tau_{\mathrm{TPOT}} = 30\,\mathrm{ms}$）下，`colocated_chunk512` 与 `pd_disaggregated` 峰值 Goodput 差距的变化规律，并解释为何越严苛的实时 SLA 越放大 PD 解耦的收益。
+
+## 延伸阅读
+
+- **DistServe Goodput 优化范式**：@zhong2024distserve 首次将 TTFT 与 TPOT 双 SLA 约束下的 Goodput 作为大模型分布式推理的顶层优化目标，并给出了详尽的实机帕累托前沿实验分析。
+- **Sarathi-Serve 分块预填充吞吐-延迟权衡**：@agrawal2024sarathi 系统研究了不同 `max_num_batched_tokens`（Chunk Size）取值在吞吐与 ITL 尾延迟之间划出的帕累托折中规律。
+- **Roofline 模型经典原点**：@williams2009roofline 确立了区分访存受限与计算受限的性能分析语言，是看懂 Nsight Systems 与 Nsight Compute 底层剖析报告的永恒理论基石。

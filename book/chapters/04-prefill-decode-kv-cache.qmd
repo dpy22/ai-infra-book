@@ -1,0 +1,242 @@
+# Prefill 与 Decode 二象性及 KV Cache 原理 {#sec-ch04}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已熟悉第 @sec-ch02 章中的因果自注意力与 GQA 结构，以及第 @sec-ch03 章建立的算术强度与 Roofline 性能模型。
+
+手握 Transformer 计算图与 Roofline 标尺之后，我们终于可以彻底解开第 @sec-ch01 章埋下的全部悬念：为什么同一套模型权重、运行在同一张 GPU 上，Prefill 阶段能把 Tensor Core 喂得满满当当，而 Decode 阶段却被死死锁在显存带宽的地板上动弹不得？为什么每吐出一个新词时，前面几千个历史词元的 Key 与 Value 向量永远不必重新计算？为了换取这份免于重复计算的红利，**键值缓存（KV Cache）** 究竟要在显存里收走多昂贵的“空间租金”，又为什么会在长上下文与多并发场景下瞬间演变成撑爆百 GiB 显存的头号杀手？学完本章后，你将能完整推导单序列解码带宽天花板、严格证明因果掩码下的历史状态不变性，并熟练精算主流模型在 MHA、GQA 与 MLA 架构下的 KV Cache 显存账本。
+:::
+
+回顾第 @sec-ch01 章结尾在 RTX 4070 Laptop 上留下的那条物理线索：当输入提示词从短短 4 个字符拉长到 442 个字符时，首字延迟（TTFT）飙升了 $2.31$ 倍，但紧接着进入逐字吐字阶段后，字间延迟中位数却稳稳停在 $14.5 \sim 15.8\,\mathrm{ms}$ 几乎纹丝不动，且远慢于芯片数十 TFLOPS 的纸面浮点算力。
+
+如今我们不再需要停留在模糊的猜想上。把第 @sec-ch02 章单层 Transformer 的矩阵乘法形状，直接塞进第 @sec-ch03 章的 Roofline 性能坐标系里，整套自回归大语言模型最深刻、也最贯穿全书的物理性格——**Prefill 与 Decode 的二象性（Duality）**——立刻原形毕露。
+
+---
+
+## 两种性格的矩阵运算：Prefill 与 Decode 的 Roofline 分水岭 {#sec-ch04-duality}
+
+在第 @sec-ch01 章的伪代码中，我们看到一条推理请求由一次 `prefill(prompt_ids)` 与随后数十乃至数千次串行的 `decode_one_step(next_token, state)` 组成。虽然它们调用的是**完全相同的一套神经网络权重、走过完全相同的 $L$ 层解码器**，但在 GPU 硬件眼里，这两段计算就像是两种风马牛不相及的工作负载。
+
+### 算术强度落点：从算力平顶跌落至带宽地板
+
+在 **Prefill（预填充）阶段**，用户提交的整段提示词（例如 $S = 1{,}024$ 个词元）在计算开始前就已经全部摆在显存里。虽然词元之间存在从前到后的因果依赖，但所有投影矩阵乘法（$W_Q, W_K, W_V, W_O$ 与 SwiGLU 的 $W_{\mathrm{gate}}, W_{\mathrm{up}}, W_{\mathrm{down}}$）以及注意力内部的矩阵块乘，全都可以把这 $S$ 个词元打包成一个批量行数为 $M = S$ 的厚重矩阵，一次性喂给 Tensor Core 执行**通用矩阵—矩阵乘法（GEMM）**。
+
+代入第 @sec-ch03 章推导的算术强度公式（@eq-ch03-gemm-oi），对于 `Llama-3-70B` 中尺寸为 $8{,}192 \times 8{,}192$ 或 $8{,}192 \times 28{,}672$ 的线性层，只要输入长度 $S \ge 512$，FP16 矩阵乘法的算术强度就轻松突破 $450 \sim 800\text{ FLOPs/Byte}$，稳稳越过 H100 的屋顶拐点 $I^* = 295.2\text{ FLOPs/Byte}$。这意味着在 Prefill 阶段，从显存搬进芯片的每一份权重参数都被成百上千个输入词元反复复用，**系统牢牢工作在 Roofline 的右侧算力平顶（Compute-bound）**。输入词元越多，总计算量近似按线性与二次注意力项攀升，因此用户直观感受到的首字延迟（TTFT）便随 Prompt 长度显著拉长。
+
+然而，一旦模型吐出第 1 个字、切入 **Decode（逐字解码）阶段**，画风骤然反转。由于自回归条件概率链式法则（@eq-ch01-ar）的铁律，模型必须先把第 $t-1$ 个字采样出来才能算第 $t$ 个字。在单条请求场景下，每一步送进网络的输入行数坍缩为 **$M = 1$**，全部七大线性投影瞬间从厚重的 GEMM 退化为极度细长的**矩阵—向量乘法（GEMV）**。无论模型是 0.5B 还是 70B，这一步的权重算术强度都被死死按在 **$I \approx 1.0\text{ FLOPs/Byte}$**——还不到 H100 屋顶拐点（$295.2$）的 $0.4\%$！芯片上成千上万个 Tensor Core 在超过 $99\%$ 的时间里都在原地干等显存控制器把整套模型参数从 HBM 一字节一字节地搬进片上，**系统彻底沦为极度访存受限（Memory-bound）的搬运苦力**。
+
+| 对比维度 | Prefill 阶段（预填充） | Decode 阶段（逐字解码，单序列） |
+| :--- | :--- | :--- |
+| **单步并行词元数 $M$** | 全部输入 Prompt 长度 $S$（数百至数万） | 严格为 $1$（仅最新生成的词元） |
+| **主导线性算子** | 通用矩阵—矩阵乘法（GEMM） | 细长矩阵—向量乘法（GEMV） |
+| **典型 FP16 算术强度 $I$** | 高（常 $> 300 \sim 800\text{ FLOPs/Byte}$） | 极低（权重部分恒定 $\approx 1.0\text{ FLOPs/Byte}$） |
+| **Roofline 物理瓶颈** | **算力受限（Compute-bound）** | **访存受限（Memory-bound）** |
+| **对应核心用户体验指标** | 首字延迟（**TTFT**） | 字间延迟（**ITL / TPOT**） |
+
+: Prefill 阶段与单序列 Decode 阶段的物理特征对比 {#tbl-ch04-prefill-decode}
+
+### 单序列解码的物理带宽天花板
+
+@tbl-ch04-prefill-decode 揭示了一个足以颠覆直觉的推论：在单用户生成场景下，决定“吐字有多快”的几乎完全不是 GPU 有多少 TFLOPS，而是**模型激活权重总字节数除以片外显存带宽**。设模型单步前向需要读取的激活参数量为 $P_{\mathrm{active}}$（对于稠密模型即总参数量 $P$），每个参数占 $b_w$ 字节（FP16 下 $b_w = 2\,\mathrm{B}$），片外显存带宽为 $B_{\mathrm{HBM}}$，那么即便把所有浮点运算耗时都假设为零、且暂不计入 KV Cache 读取与调度开销，每生成 1 个词元仅搬运一遍模型权重就必须消耗至少：
+
+$$
+t_{\mathrm{weight}} = \frac{b_w \cdot P_{\mathrm{active}}}{B_{\mathrm{HBM}}}, \qquad
+\mathrm{TPS}_{\max} = \frac{1}{t_{\mathrm{weight}}} = \frac{B_{\mathrm{HBM}}}{b_w \cdot P_{\mathrm{active}}}
+$$ {#eq-ch04-bw-floor}
+
+<span class="evidence-tag">[解析估算]</span> 借助 `scripts/m1_roofline_memory_sim.py` 将全书标本模型代入 @eq-ch04-bw-floor，几组令人警醒的物理天花板立刻跃然纸上：
+
+::: {.callout-note title="动手算一算：70B 大模型单序列吐字的不可逾越速度墙"}
+考虑工业稠密标本 `Llama-3-70B`（$P = 70.55\text{B}$，FP16 裸权重体积为 $70.55 \times 10^9 \times 2\,\mathrm{B} = 141.10\,\mathrm{GB}$）。
+
+1. 若假设运行在总带宽为 $2.0\,\mathrm{TB/s} = 2{,}000\,\mathrm{GB/s}$ 的显存系统（例如经典 A100 SXM4 的带宽量级）上：每吐出 1 个词仅搬运权重就耗时 $t_{\mathrm{weight}} = 141.10 / 2{,}000 = 0.07055\,\mathrm{s} = \mathbf{70.55\,\mathrm{ms}}$，单序列生成速率的绝对物理上限仅为 **$14.2\text{ tokens/s}$**；
+2. 即便升级到拥有 $3.35\,\mathrm{TB/s}$ 超高 HBM3 带宽的 H100 SXM5 平台（忽略单卡 80 GiB 装不下 141 GB 的容量前提，仅按单卡带宽基准换算）：$t_{\mathrm{weight}} = 141.10 / 3{,}350 = \mathbf{42.12\,\mathrm{ms}}$，单序列最高也绝不可能超过 **$23.7\text{ tokens/s}$**；
+3. 换看本机教学标本 `Qwen2.5-0.5B-Instruct`（$0.49\text{B}$，FP16 权重 $0.98\,\mathrm{GB}$）运行在 RTX 4070 Laptop（$256\,\mathrm{GB/s}$ GDDR6）上：纯权重搬运理论下界为 $t_{\mathrm{weight}} = 0.98 / 256 = \mathbf{3.83\,\mathrm{ms}}$（对应理论峰值 $261.2\text{ tokens/s}$）。
+:::
+
+看清这条带宽天花板后，后面十几章的诸多核心技术瞬间有了清晰的统一坐标：为什么第 @sec-ch10 章要做 W4A16 权重量化？因为把 $b_w$ 从 $2\,\mathrm{B}$ 压缩到 $0.5\,\mathrm{B}$，能让 @eq-ch04-bw-floor 的分子缩小近 $4$ 倍，单用户吐字速度直接迎来数倍跃升！为什么第 @sec-ch14 章要做多卡张量并行（TP）？因为把 $141\,\mathrm{GB}$ 权重均匀切分到 4 张或 8 张卡上，相当于把有效聚合显存带宽 $B_{\mathrm{HBM}}$ 乘以 $4\times$ 或 $8\times$！为什么第 @sec-ch17 章要做稀疏 MoE？因为虽然总参数量高达 671B，但每步读取的激活参数 $P_{\mathrm{active}}$ 只有 37B！一切优化，本质上都在与 @eq-ch04-bw-floor 这条物理等式作斗争。
+
+---
+
+## 因果掩码的代数不变性与 KV Cache 原理 {#sec-ch04-kv-cache}
+
+刚才在剖析 Decode 阶段时，我们轻描淡写地说了一句“每一步只把最新生成的 1 个词元送进网络”。一位严谨的初学者立刻会举手反驳：**不对啊！当模型已经吐出第 10 个词时，前面那 9 个历史词在每一层的隐藏状态和注意力结果，难道不会因为新来了第 10 个词而发生改变吗？如果它们会变，我们岂不是每生成一个新词，都得把历史上全部词元重新塞进 80 层网络里从头算一遍？**
+
+答案是：**完全不需要！** 支撑这一工程奇迹的不是什么近似启发式技巧，而是自回归因果注意力在代数上的严格恒等性。
+
+### 跨层归纳证明：历史状态为何永远凝固
+
+让我们对模型全部 $L$ 层做一次简洁而严密的数学归纳。在任意一个解码器层 $\ell \in \{1, 2, \dots, L\}$ 中，设位置 $i$（$1 \le i \le t-1$）的历史词元输入特征为 $\mathbf{x}_i^{(\ell-1)}$。我们希望证明：当序列末尾追加一个全新的未来词元 $t > i$ 时，历史位置 $i$ 在本层算出的键向量 $\mathbf{k}_i^{(\ell)}$、值向量 $\mathbf{v}_i^{(\ell)}$ 以及最终流向下一层的输出特征 $\mathbf{x}_i^{(\ell)}$ **绝对不会发生任何变化**。
+
+证明只需要核对第 @sec-ch02 章单层数据流（@fig-ch02-layer-flow）中的每一个算子：
+首先，在入口第 $0$ 层，历史词元 $i$ 的嵌入向量 $\mathbf{x}_i^{(0)} = W_E[\text{id}_i]$ 只取决于它自身的词元编号，与未来是否追加第 $t$ 个词毫无关系。其次，假设归纳前提成立——即进入第 $\ell$ 层时，所有历史位置 $1, \dots, t-1$ 的输入特征 $\mathbf{x}_j^{(\ell-1)}$ 均保持不变。那么 RMSNorm、线性投影 $W_Q, W_K, W_V$ 以及 RoPE 位置旋转（仅依赖固定绝对位置索引 $j$）全都是**逐位置独立算子**，因此所有历史位置的 $\mathbf{q}_j^{(\ell)}, \mathbf{k}_j^{(\ell)}, \mathbf{v}_j^{(\ell)}$ 必然严格不变。
+
+最关键的一步发生在跨词交互的自注意力层。由于下三角因果掩码（@eq-ch02-attn）强行将所有未来位置 $j > i$ 的打分置为 $-\infty$（经 Softmax 后权重严格为 $0$），历史位置 $i$ 的注意力输出完全取决于下标不大于 $i$ 的历史集合：
+
+$$
+\mathbf{o}_i^{(\ell)}
+= \sum_{j=1}^{i} a_{i,j}^{(\ell)} \mathbf{v}_j^{(\ell)}
++ \sum_{j=i+1}^{t} \underbrace{0}_{e^{-\infty}=0} \cdot \mathbf{v}_j^{(\ell)}
+= \sum_{j=1}^{i} a_{i,j}^{(\ell)} \mathbf{v}_j^{(\ell)}
+$$ {#eq-ch04-causal-invariance}
+
+最后，输出投影 $W_O$、残差加法与 SwiGLU MLP 又全都是逐位置独立变换。由此归纳完成：**从第 1 层一直到第 $L$ 层，历史位置 $i$ 算出的每一层键向量 $\mathbf{k}_i^{(\ell)}$ 与值向量 $\mathbf{v}_i^{(\ell)}$，一经算定便是贯穿整个会话生命周期的绝对数学常量**！（读者可回看第 @sec-ch02 章的 `[数值验证]` 结果：前缀 3 词与完整 4 词在前 3 行输出的绝对差值精确等于 $0.00\times 10^0$。）
+
+::: {.callout-tip title="核心直觉：已印在书上的历史，只能被查阅、绝不会被改写"}
+可以把自回归生成中的历史词元想象成一本已经付印装订的书，而最新生成的第 $t$ 个词元是一位正在撰写续篇的读者。新词元需要翻阅前面所有书页里的索引目录（历史 $K$）与正文内容（历史 $V$）来组织下一句措辞，但它永远不可能穿越时空去修改前面已经印好的字句。既然如此，系统只需在第一次读到每个词时，把它在每一层算出的 Key 与 Value 向量永久存进显存的专用缓存池中——这便是 **键值缓存（KV Cache）** 诞生的全部第一性原理。
+:::
+
+### 空间换时间：从 $O(T^2)$ 重算灾难到增量读写流
+
+有了 KV Cache 之后，Prefill 与 Decode 在每一层注意力模块里的读写模式就呈现出如 @fig-ch04-kv-flow 所示的鲜明分工。在 Prefill 阶段，系统一次性并行算出全部 $S$ 个输入词元的 $Q_{1:S}, K_{1:S}, V_{1:S}$，算完内部下三角自注意力后，顺手把 $K_{1:S}$ 和 $V_{1:S}$ 写入显存中的 KV Cache。到了第 $t$ 步 Decode 时，网络只把最新生成的 1 个词元送进线性层，只算出这一步的单个查询向量 $\mathbf{q}_t$、单个键向量 $\mathbf{k}_t$ 与单个值向量 $\mathbf{v}_t$；随后将 $(\mathbf{k}_t, \mathbf{v}_t)$ 追加到显存缓存池末尾，拼成完整的历史张量 $K_{1:t}, V_{1:t}$，最后仅用单向量 $\mathbf{q}_t$ 与历史 $K_{1:t}, V_{1:t}$ 做一次向量—矩阵注意力计算即可。
+
+```{mermaid}
+%%| label: fig-ch04-kv-flow
+%%| fig-cap: "Prefill 阶段并行写入与 Decode 阶段增量追加读取 KV Cache 的数据流对比"
+flowchart TB
+    subgraph PF["Prefill 阶段（并行处理 S 个 Prompt 词元）"]
+        direction LR
+        P_IN["输入矩阵 X<br/>[S, d]"] --> P_QKV["并行 QKV 投影 + RoPE<br/>Q:[S, H_Q, d_h]<br/>K,V:[S, H_KV, d_h]"]
+        P_QKV --> P_ATTN["因果矩阵自注意力<br/>(GEMM 算力受限)"]
+    end
+
+    CACHE[("显存 KV Cache 池<br/>每层持久化存 K, V<br/>[S_ctx, H_KV, d_h]")]
+    P_QKV ==>|"一次性写入初始历史"| CACHE
+
+    subgraph DC["Decode 阶段第 t 步（仅处理 1 个新生成词元）"]
+        direction LR
+        D_IN["最新词元 x_t<br/>[1, d]"] --> D_QKV["单步 QKV 投影 + RoPE<br/>q_t, k_t, v_t (各 1 行)"]
+        D_QKV --> D_ATTN["单步解码注意力<br/>q_t · K₁:tᵀ → 加权 V₁:t<br/>(GEMV 访存受限)"]
+    end
+
+    D_QKV ==>|"追加写入 (k_t, v_t)"| CACHE
+    CACHE ==>|"全量读取历史 K₁:t, V₁:t"| D_ATTN
+```
+
+这笔“空间换时间”的交易在计算量上带来了天壤之别的收益。假设不保存 KV Cache，每次生成第 $t$ 个词都要把前 $t$ 个词全量重算一遍，生成 $T$ 个词的线性投影总计算量将从 $O(T)$ 恶化为 $\sum_{t=1}^{T} O(t) = O(T^2)$，注意力总计算量更会恶化至 $\sum_{t=1}^{T} O(t^2) = O(T^3)$！启用 KV Cache 后，生成 $T$ 个词的线性投影总量被压回严谨的 $O(T)$（每步仅算 1 个词），注意力总量则压回 $O(T^2)$（每步仅需 $O(t)$ 次点积），彻底消除了重复计算。
+
+::: {.callout-note collapse="true" title="停下来想一想 4.1：为什么只缓存 K 和 V，而不需要缓存 Q？（点击展开解析）"}
+在 @fig-ch04-kv-flow 中，每一层都会把历史词元的 $K$ 和 $V$ 存进显存缓存池，却直接把算完的 $Q$ 丢弃了。为什么历史词元的 Query 向量 $q_1, q_2, \dots, q_{t-1}$ 永远不需要缓存？
+
+**解析**：回看 @eq-ch04-causal-invariance，在第 $t$ 步 Decode 时，我们唯一要计算的新特征是第 $t$ 个词的输出 $\mathbf{o}_t$，它只需要用**当前最新词的提问探针 $\mathbf{q}_t$** 去检索所有历史词的标签 $K_{1:t}$ 和内容 $V_{1:t}$。至于历史词元 $1 \dots t-1$ 各自的提问 $\mathbf{q}_1 \dots \mathbf{q}_{t-1}$，它们早在各自诞生的那一步就已经算完并被消化成了历史输出，后续任何未来词元都绝不会再用到历史词的 Query。因此只存 $K$ 与 $V$ 既足够完备，又避免了白白浪费 $50\%$ 以上的显存。
+:::
+
+---
+
+## 空间换时间的代价：KV Cache 容量精算账本 {#sec-ch04-kv-accounting}
+
+工程世界里从来没有免费的午餐。KV Cache 漂亮地消除了二次方重算灾难，却把成本悄无声息地转移到了最昂贵的硬件资源——**GPU 显存容量与显存带宽**之上。更棘手的是，与一经加载就固定不变的模型权重不同，KV Cache 是一种**随对话长度和并发用户数动态膨胀的内存黑洞**。
+
+### 每词元 KV 体积公式与三大标本模型核算
+
+对于采用标准 MHA、MQA 或 GQA 的仅解码器 Transformer，设网络总层数为 $L$，每层的键值注意力头数为 $H_{\mathrm{KV}}$，单个注意力头的维度为 $d_h$，缓存精度占用 $b_{\mathrm{kv}}$ 字节（FP16 / BF16 下 $b_{\mathrm{kv}} = 2\,\mathrm{B}$，FP8 / INT8 下为 $1\,\mathrm{B}$）。每新增 1 个词元（无论是输入的 Prompt 词元还是输出的生成词元），全模型所有 $L$ 层合起来必须新增的 KV Cache 字节数为：
+
+$$
+S_{\mathrm{token}} = 2 \times L \times H_{\mathrm{KV}} \times d_h \times b_{\mathrm{kv}}
+$$ {#eq-ch04-kv-per-token}
+
+最前面的因子 $2$ 对应 Key 与 Value 两个独立张量。如果此时推理引擎里正并发服务 $R$ 条活跃请求，第 $r$ 条请求当前已累计（输入加已输出）了 $n_r$ 个词元，那么全系统活跃 KV Cache 的理论裸容量需求即为：
+
+$$
+S_{\mathrm{KV,total}} = S_{\mathrm{token}} \sum_{r=1}^{R} n_r
+$$ {#eq-ch04-kv-total}
+
+而对于本书的稀疏与压缩标本 `DeepSeek-V3`，由于它采用了第 @sec-ch18 章将详述的多头潜在注意力（MLA），每层对每个词元不再分别保存 $H_{\mathrm{KV}}$ 组独立的 K 和 V，而是仅缓存一条压缩后的联合潜在向量与解耦位置向量（合计 $d_c + d_R = 512 + 64 = 576$ 个元素），因此其单词元 FP16 字节数为 $S_{\mathrm{token}}^{\mathrm{MLA}} = L \times (d_c + d_R) \times b_{\mathrm{kv}} = 61 \times 576 \times 2 = 70{,}272\,\mathrm{B} = 68.625\,\mathrm{KiB}$。
+
+::: {.callout-note title="动手算一算：为什么 10 个长文档用户就能把 80 GiB H100 直接撑爆？"}
+取工业稠密标本 `Llama-3-70B`（$L = 80, H_{\mathrm{KV}} = 8, d_h = 128$），采用标准 FP16 KV Cache（$b_{\mathrm{kv}} = 2\,\mathrm{B}$），严格按全书二进制容量单位（$1\,\mathrm{KiB} = 1{,}024\,\mathrm{B}$，$1\,\mathrm{GiB} = 1{,}024^3\,\mathrm{B}$）代入 @eq-ch04-kv-per-token：
+
+1. 先算单词元体积：$S_{\mathrm{token}} = 2 \times 80 \times 8 \times 128 \times 2\,\mathrm{B} = 327{,}680\,\mathrm{B} = \mathbf{320\,\mathrm{KiB}}$；
+2. 再算单条 32K 长上下文（$32{,}768$ Token）：$32{,}768 \times 320\,\mathrm{KiB} = 10{,}485{,}760\,\mathrm{KiB} = \mathbf{10.00\,\mathrm{GiB}}$（按十进制厂商单位换算约为 $10.74\,\mathrm{GB}$）；
+3. 最后汇总 10 位企业知识库用户同时提问：$10 \times 10.00\,\mathrm{GiB} = \mathbf{100.00\,\mathrm{GiB}}$（约 $107.37\,\mathrm{GB}$）！
+
+一张顶级 H100 SXM5 的物理总显存只有 $80\,\mathrm{GiB}$。哪怕一字节模型权重都不放，光是这区区 10 位用户的上下文缓存，就已经把整张显卡撑爆溢出（OOM）！如果当年 Llama-3 没有引入 $8:1$ 的 GQA 而沿用传统 MHA（$H_{\mathrm{KV}} = 64$），单词元 KV 将暴涨至 $2.5\,\mathrm{MiB}$，**仅仅 1 条 32K 对话就会吃掉整整 $80.00\,\mathrm{GiB}$**，连服务单个用户都寸步难行！
+:::
+
+<span class="evidence-tag">[解析估算]</span> 借助 `scripts/m1_roofline_memory_sim.py`，我们将全书三大标本模型（外加 `Llama-3-70B` 传统 MHA 反事实对照）的 FP16 KV Cache 容量账本汇总于 @tbl-ch04-kv-ledger，并将单序列上下文长度从 $1\mathrm{K}$ 推演至 $128\mathrm{K}$ 的扩展曲线绘于 @fig-ch04-kv-scaling。
+
+| 模型与注意力架构 | 层数 $L$ | 有效 KV 维宽 | 单 Token KV（FP16） | 单条 32K 上下文 | 单条 128K 上下文 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`Qwen2.5-0.5B` (GQA)** | $24$ | $H_{\mathrm{KV}}=2, d_h=64$ | $12.00\,\mathrm{KiB}$ | $0.375\,\mathrm{GiB}$ | $1.50\,\mathrm{GiB}$ |
+| **`Qwen2.5-7B` (GQA)** | $28$ | $H_{\mathrm{KV}}=4, d_h=128$ | $56.00\,\mathrm{KiB}$ | $1.75\,\mathrm{GiB}$ | $7.00\,\mathrm{GiB}$ |
+| **`DeepSeek-V3` (MLA)** | $61$ | $d_c+d_R = 576$ | $68.63\,\mathrm{KiB}$ | $2.145\,\mathrm{GiB}$ | $8.58\,\mathrm{GiB}$ |
+| **`Llama-3-70B` (GQA)** | $80$ | $H_{\mathrm{KV}}=8, d_h=128$ | $320.00\,\mathrm{KiB}$ | $10.00\,\mathrm{GiB}$ | $40.00\,\mathrm{GiB}$ |
+| **`Llama-3-70B` (若 MHA)** | $80$ | $H_{\mathrm{KV}}=64, d_h=128$ | $2{,}560.00\,\mathrm{KiB}$ | $80.00\,\mathrm{GiB}$ | $320.00\,\mathrm{GiB}$ |
+
+: 全书标本模型 FP16 KV Cache 容量精算对照表（`scripts/m1_roofline_memory_sim.py`） {#tbl-ch04-kv-ledger}
+
+![单序列上下文长度与三大标本模型 FP16 KV Cache 体积关系](../assets/figures/ch04-kv-cache-scaling.svg){#fig-ch04-kv-scaling}
+
+凝视 @fig-ch04-kv-scaling 中五条平行攀升的直线，架构演进的工程价值一目了然：拥有 671B 庞大总参数的 `DeepSeek-V3` 凭借 MLA 潜在压缩，单词元 KV 竟然只有 `Llama-3-70B`（GQA）的约五分之一，几乎压到了与 7B 稠密模型同一量级（$68.6\,\mathrm{KiB}$ vs $56.0\,\mathrm{KiB}$）！这正是为什么在现代长上下文推理系统中，**注意力机制的 KV 压缩比往往比模型总参数量更能决定商业集群的真实吞吐上限**。
+
+::: {.callout-warning title="常见误区：以为 KV Cache 只占“显存容量”，不影响“生成速度”"}
+许多初学者只记住了 KV Cache 会引发 OOM，却忽略了它同样消耗珍贵的 **HBM 读取带宽**！在 Decode 的每一步，注意力算子都必须把当前请求（以及同批次所有请求）迄今累积的全部历史 KV Cache 从显存完整扫读一遍。当上下文很短时，KV 体积微不足道；可一旦单条序列拉长到 $128\mathrm{K}$ Token，`Llama-3-70B` 单条请求的 KV 体积就高达 $40.0\,\mathrm{GiB}$——已经接近其整套 W4A16 权重的体积，读取 KV Cache 的耗时将直接与读取权重分庭抗礼，把长上下文解码的 ITL 明显拖慢！
+:::
+
+---
+
+## 真实 GPU 实测验证：长短 Prompt 下的 TTFT 与 ITL 分离归因 {#sec-ch04-experiment}
+
+理论推导必须回到真实硅片上接受检验。现在让我们重新审视第 @sec-ch01 章埋下的那组来自真实消费级显卡（NVIDIA GeForce RTX 4070 Laptop，8 GiB GDDR6，$256\,\mathrm{GB/s}$ 带宽）的受控实验：我们使用 vLLM 引擎加载固定版本的 `Qwen2.5-0.5B-Instruct`（FP16 精度、Eager 模式、FlashAttention 后端），在完成服务启动与首次预热后，通过流式 HTTP SSE 接口分别发送极短提示词（4 字符）与长提示词（442 字符），精确测定首字延迟、字间延迟中位数与解码速率。
+
+<span class="evidence-tag">[真实 GPU 实测]</span> 完整对照观测数据与物理归因汇总于 @tbl-ch04-gpu-verify。
+
+| 性能观测指标 | 短输入（4 字符 Prompt） | 长输入（442 字符 Prompt） | 变化幅度与 Roofline 物理归因 |
+| :--- | :---: | :---: | :--- |
+| **首字延迟（TTFT）** | $61.88\,\mathrm{ms}$ | $143.01\,\mathrm{ms}$ | 增长 $+81.13\,\mathrm{ms}$（$2.31\times$）：Prefill 算力与注意力随 $S$ 增长 |
+| **字间延迟中位数（Median ITL）** | $14.47\,\mathrm{ms}$ | $15.79\,\mathrm{ms}$ | 仅增 $+1.32\,\mathrm{ms}$：Decode 权重搬运与固定开销主导 |
+| **单序列解码输出速率** | $52.13\text{ tokens/s}$ | $51.31\text{ tokens/s}$ | 仅差 $1.6\%$：短上下文下 KV 读取占比微乎其微 |
+
+: `Qwen2.5-0.5B-Instruct` 在 RTX 4070 Laptop 上的长短 Prompt 实测归因（同第 @sec-ch01 章实验基线） {#tbl-ch04-gpu-verify}
+
+结合第 @sec-ch03 章与本章的全部公式，我们现在可以把 @tbl-ch04-gpu-verify 里的每一处细节都解释得严丝合缝，不留一丝模糊地带。
+
+先看第一行 **TTFT 暴增 $81.13\,\mathrm{ms}$（$2.31\times$）**：当输入从 4 个字符拉长到 442 个字符（约数百个中文与标点词元）时，Prefill 阶段必须一次性并行完成全部输入词元的 QKV 投影、因果自注意力与 SwiGLU 矩阵乘法，并将生成的历史 KV 写入显存池。由于总浮点运算量随输入长度显著扩张，首字等待时间必然大幅拉长。
+
+再看第二行与第三行 **ITL 几乎纹丝不动（$14.47\,\mathrm{ms}$ vs $15.79\,\mathrm{ms}$）**：很多读者最初困惑“长输入在解码时也要回头看那四百多字，为什么耗时只多了区区 $1.32\,\mathrm{ms}$”？现在用 @tbl-ch04-kv-ledger 算一笔小学乘法就彻底豁然开朗了！`Qwen2.5-0.5B` 的单词元 FP16 KV Cache 体积仅仅是 **$12\,\mathrm{KiB}$**。即便 442 个字符对应约 $250 \sim 300$ 个词元，它沉淀在显存里的全部 KV Cache 加起来也不过区区 **$3.0 \sim 3.6\,\mathrm{MiB}$**——与该模型每步 Decode 必须完整扫读一遍的约 **$0.98\,\mathrm{GB}$（实测权重文件精确大小 $988\,\mathrm{MB}$）静态权重**相比，KV 读取量连总搬运流量的 **$0.4\%$ 都不到**！在如此短的上下文长度下，Decode 步耗时几乎被静态权重搬运和框架固定开销完全主导，因此长短提示词的吐字速率才能稳定重合在 $51 \sim 52\text{ tokens/s}$。
+
+最后，还要诚实面对一个系统工程师绝不该回避的差异：刚才我们按理想 Roofline 算出 `Qwen2.5-0.5B` 在 $256\,\mathrm{GB/s}$ 显卡上的纯权重读取下界是 **$3.83\,\mathrm{ms}$**，为什么实测 ITL 却是 **$14.47\,\mathrm{ms}$**（大约是理论下界的 $3.8\times$）？这恰恰是真实系统的魅力所在：首先，本次基线实测开启的是未做 CUDA Graph 捕获的 **Eager 执行模式**，对于仅有 0.5B 参数、单层计算仅几十微秒的微型模型，CPU 侧 Python 调度与两百多次独立 CUDA 内核发射开销会占据相当可观的延迟（第 @sec-ch09 章将专门用 CUDA Graph 消灭这笔“发射税”）；其次，GDDR6 实际持续有效带宽通常低于 $256\,\mathrm{GB/s}$ 理论峰值，再加上 WSL2 虚拟化环境下无固定页内存（Pageable Host Memory）以及 HTTP SSE 分块序列化传输，共同构成了这大约十毫秒的工程开销。看清理论下界与真实测量的每一毫秒落差，才算真正踏入了推理性能工程的大门。
+
+::: {.callout-important title="工程要点：长上下文与多轮对话中的两道紧迫隐患"}
+回到 @tbl-ch04-gpu-verify 里长输入多出来的那 $81.13\,\mathrm{ms}$ Prefill 耗时，以及 @tbl-ch04-kv-ledger 里动辄数十 GiB 的 KV 容量账单，两道贯穿第二篇的重大工程考题已经呼之欲出：第一，如果在多轮客服或代码助手场景中，每次提问前面都带着同一段几千字的系统设定，既然历史 KV 是绝对不变的数学常量，我们能不能像浏览器缓存静态资源那样直接跨请求复用它们（**前缀缓存**，第 @sec-ch07 章）？第二，面对长度参差不齐、动态增长的并发请求，如果提前按最大长度划拨连续显存，高达 $60\% \sim 80\%$ 的珍贵 KV 池将被碎片白白吞噬，我们该如何像操作系统管理虚拟内存那样把 KV Cache 切片分页（**PagedAttention**，第 @sec-ch07 章）？
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 4.2：如果把 Qwen2.5-0.5B 的输入拉长到 32K Token，ITL 还会和短输入一样吗？（点击展开解析）"}
+在 @tbl-ch04-gpu-verify 中，442 字符长输入的 KV Cache 仅有约 $3\,\mathrm{MiB}$，相对 $988\,\mathrm{MB}$ 权重微不足道。假如我们把输入拉长到 $32{,}768$ Token，KV Cache 体积会达到多少？此时每步 Decode 的显存总读取量会比短输入增加多少百分比？
+
+**解析**：查 @tbl-ch04-kv-ledger，`Qwen2.5-0.5B` 在 32K 上下文下的 KV 体积为 **$0.375\,\mathrm{GiB} \approx 402.7\,\mathrm{MB}$**。此时每生成 1 个词元，GPU 除了搬运 $988\,\mathrm{MB}$ 权重，还要额外扫读 $402.7\,\mathrm{MB}$ 的历史 KV Cache，单步总访存流量直接增加了 **$40.8\%$**！届时 ITL 将明显慢于短输入，且如果把模型换成 7B 或 70B 并在 32K 下开启多并发，KV Cache 带宽甚至会彻底反超模型权重，成为 Decode 阶段的新第一瓶颈。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 4.3：KV Cache 精度从 FP16 降到 FP8（1 字节），对长上下文解码有哪双重收益？（点击展开解析）"}
+若推理引擎启用 FP8 KV Cache（$b_{\mathrm{kv}} = 1\,\mathrm{B}$），模型权重仍保持 FP16 不变，在 32K 长上下文、多并发场景下会同时改善哪两项关键系统指标？
+
+**解析**：带来**容量与带宽双重减半红利**。第一，单词元 KV 显存占用直接腰斩（如 `Llama-3-70B` 从 $320\,\mathrm{KiB}$ 降至 $160\,\mathrm{KiB}$），同等显存池能容纳的最大并发请求数直接翻倍；第二，每步 Decode 注意力算子从 HBM 扫读历史 KV Cache 的字节流量同步减半，显著压低高并发长上下文下的字间延迟（ITL）。我们在第 @sec-ch11 章将详细讨论 FP8 KV 量化的精度校准与工程细节。
+:::
+
+---
+
+## 本章小结与下章导航
+
+本章将第 @sec-ch02 章的 Transformer 结构与第 @sec-ch03 章的 Roofline 标尺彻底合流，揭示了大语言模型推理的两大底层支柱。一方面，相同的权重矩阵在 Prefill 阶段以大批量 GEMM 形态稳居 Roofline 算力平顶（Compute-bound，主导 TTFT），而在单序列 Decode 阶段骤降为 $M = 1$ 的细长 GEMV（$I \approx 1.0$），跌落至显存带宽地板（Memory-bound，主导 ITL），并由此导出单序列吐字速率的物理天花板 $B_{\mathrm{HBM}} / (b_w P_{\mathrm{active}})$。另一方面，下三角因果掩码赋予了历史特征跨层绝对不变的代数性质，使得 KV Cache 得以用空间换时间、将生成阶段的重算复杂度从二次方压回线性；但这一红利伴随着随上下文长度与并发数线性暴涨的显存账单（`Llama-3-70B` 单条 32K 请求即消耗 $10\,\mathrm{GiB}$），驱动着注意力架构从 MHA 经由 GQA 不断演进至 MLA。真实 RTX 4070 Laptop 上的长短 Prompt 对照测量，则以确凿证据印证了 TTFT 随长度陡增、短上下文下 ITL 相对恒定的二象性规律，并直观暴露了小模型在 Eager 模式下的框架开销边界。
+
+到目前为止，我们的定量推演大多还围绕着“单条请求”展开。可真实线上服务不可能让一张售价数十万元的 H100 一次只伺候一位用户！当你试图把几十甚至上百位用户的请求塞进同一张显卡同时批处理时，显存里究竟除了权重和 KV Cache 还住着哪些隐形房客？批处理为什么能把权重搬运成本神奇地“平摊掉”，却偏偏平摊不了 KV Cache？并发堆到多少时，延迟曲线会突然拐弯恶化成恐怖的“曲棍球棒”？在第一篇的收官之章（第 @sec-ch05 章）中，我们将把视角正式从单序列切换到多并发，立起整张单卡的显存全景账本与批处理物理学。
+
+---
+
+## 本章习题 {#sec-ch04-exercises}
+
+习题按难度分为三档，参考思路与定量核算过程见附录 @sec-appendix-hints。
+
+1. **★ 概念辨析**：用 Roofline 模型的语言解释，为什么在单条请求的推理中，Prefill 阶段对 GPU 的峰值 TFLOPS 极其敏感，而 Decode 阶段几乎只对 HBM 显存带宽敏感？如果一款新显卡只把 FP16 算力翻倍但显存带宽不变，它会显著降低单序列请求的 TTFT 还是 ITL？
+2. **★ 因果不变性思考**：如果在模型中把下三角因果掩码换成 BERT 那样的**双向全连接注意力（Bidirectional Attention，所有词互相可见）**，自回归解码时还能否直接缓存并复用历史词元的 Key 与 Value？请说明数学理由。
+3. **★★ 带宽上限与 KV 容量核算**：考虑全书标本模型 `Qwen2.5-7B-Instruct`（$P = 7.61\text{B}, L = 28, H_{\mathrm{KV}} = 4, d_h = 128$），采用 FP16 权重与 FP16 KV Cache，部署在一张带宽为 $1{,}008\,\mathrm{GB/s}$ 的 RTX 4090 显卡上。请计算：（a）单序列 Decode 仅搬运权重时的理论耗时下界 $t_{\mathrm{weight}}$（单位 $\mathrm{ms}$）与理论最高吐字速率；（b）每生成 1 个词元新增的 KV Cache 字节数（单位 $\mathrm{KiB}$）；（c）单条 $16\mathrm{K}$（$16{,}384$ Token）长对话占用的 KV Cache 显存（单位 $\mathrm{GiB}$）。
+4. **★★ GQA 压缩收益对比**：某团队计划从零训练一个 32 层、$d_{\mathrm{model}} = 4{,}096$、$H_Q = 32$、$d_h = 128$ 的开源模型，目标是在单张 80 GiB 显卡上支持高并发 $32\mathrm{K}$ 长上下文服务。假设扣除权重与系统预留后，留给 KV Cache 的显存池恰为 $40\,\mathrm{GiB}$（FP16）。请分别计算当注意力架构采用 **MHA（$H_{\mathrm{KV}}=32$）**、**GQA（$H_{\mathrm{KV}}=8$）** 与 **MQA（$H_{\mathrm{KV}}=1$）** 时，单条 32K 序列的 KV 体积，以及该 $40\,\mathrm{GiB}$ 缓存池最多能同时装下多少条完整的 32K 序列？
+5. **★★★ 长短上下文实测分析**：在有 GPU 的环境下运行 `make bench-gpu`（或查阅 `scripts/m1_roofline_memory_sim.py` 的解析输出），针对 `Qwen2.5-0.5B-Instruct` 估算当输入上下文从 $256$ Token 逐步增加到 $4{,}096$、$16{,}384$、$32{,}768$ Token 时，每步 Decode 读取的 KV Cache 字节数占总访存量（权重 + KV）的百分比，找出 KV 读取量首次超过模型权重 $25\%$ 的临界上下文长度。
+
+---
+
+## 延伸阅读
+
+- Transformer 因果自注意力机制原始论文见 @vaswani2017attention；
+- 屋顶线性能模型与访存受限分析框架见 @williams2009roofline；
+- 通过 MQA / GQA 压缩 KV Cache 体积与解码带宽的经典工作见 @shazeer2019fast 与 @ainslie2023gqa；
+- 面向海量并发解决 KV 碎片问题的 PagedAttention 系统论文见 @kwon2023vllm，而将 KV 体积推向极致压缩的 MLA 技术报告见 @deepseek2024v3。

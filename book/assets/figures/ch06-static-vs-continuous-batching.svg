@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="490" viewBox="0 0 820 490" role="img" aria-label="静态批处理与连续批处理时空调度对比">
+  <title>静态批处理与连续批处理时空调度对比</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+    <pattern id="bubbleHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#f1f5f9"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#94a3b8" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="818" height="488" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="32" y="34" class="title">静态批处理 vs 连续批处理（迭代级调度）时空槽位对比（最大并发槽位 = 3）</text>
+  <text x="32" y="54" class="subtitle">[离散仿真] 6 条异构请求生成步数：R1=4, R2=2, R3=6, R4=3, R5=3, R6=2（总有效词元 = 20）</text>
+  <text x="32" y="86" class="label-bold">A. 静态批处理（请求级同步进退）</text>
+  <text x="788" y="86" text-anchor="end" class="label-muted">总步数 9 步｜气泡 7/27 (25.9%)｜平均完成 t=7.50</text>
+  <line x1="104" y1="98" x2="104" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="136.0" y="228" text-anchor="middle" class="tick">t=1</text>
+  <line x1="168" y1="98" x2="168" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="200.0" y="228" text-anchor="middle" class="tick">t=2</text>
+  <line x1="232" y1="98" x2="232" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="264.0" y="228" text-anchor="middle" class="tick">t=3</text>
+  <line x1="296" y1="98" x2="296" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="328.0" y="228" text-anchor="middle" class="tick">t=4</text>
+  <line x1="360" y1="98" x2="360" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="392.0" y="228" text-anchor="middle" class="tick">t=5</text>
+  <line x1="424" y1="98" x2="424" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="456.0" y="228" text-anchor="middle" class="tick">t=6</text>
+  <line x1="488" y1="98" x2="488" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="520.0" y="228" text-anchor="middle" class="tick">t=7</text>
+  <line x1="552" y1="98" x2="552" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="584.0" y="228" text-anchor="middle" class="tick">t=8</text>
+  <line x1="616" y1="98" x2="616" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="648.0" y="228" text-anchor="middle" class="tick">t=9</text>
+  <line x1="680" y1="98" x2="680" y2="212" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="92" y="119.0" text-anchor="end" class="label">槽位 1</text>
+  <text x="92" y="159.0" text-anchor="end" class="label">槽位 2</text>
+  <text x="92" y="199.0" text-anchor="end" class="label">槽位 3</text>
+  <rect x="104" y="98" width="576" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="104" y="138" width="576" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="104" y="178" width="576" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="105" y="99" width="254" height="32" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1"/>
+  <text x="232.0" y="119.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R1 (4步)</text>
+  <rect x="361" y="99" width="126" height="32" rx="4" fill="url(#bubbleHatch)" stroke="#64748b" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="424.0" y="119.0" text-anchor="middle" class="label-muted">PAD 气泡</text>
+  <rect x="105" y="139" width="126" height="32" rx="4" fill="#0f766e" stroke="#0f172a" stroke-width="1"/>
+  <text x="168.0" y="159.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R2 (2步)</text>
+  <rect x="233" y="139" width="254" height="32" rx="4" fill="url(#bubbleHatch)" stroke="#64748b" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="360.0" y="159.0" text-anchor="middle" class="label-muted">PAD 气泡</text>
+  <rect x="105" y="179" width="382" height="32" rx="4" fill="#334155" stroke="#0f172a" stroke-width="1"/>
+  <text x="296.0" y="199.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R3 (6步)</text>
+  <rect x="489" y="99" width="190" height="32" rx="4" fill="#2563eb" stroke="#0f172a" stroke-width="1"/>
+  <text x="584.0" y="119.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R4 (3步)</text>
+  <rect x="489" y="139" width="190" height="32" rx="4" fill="#0284c7" stroke="#0f172a" stroke-width="1"/>
+  <text x="584.0" y="159.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R5 (3步)</text>
+  <rect x="489" y="179" width="126" height="32" rx="4" fill="#64748b" stroke="#0f172a" stroke-width="1"/>
+  <text x="552.0" y="199.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R6 (2步)</text>
+  <rect x="617" y="179" width="62" height="32" rx="4" fill="url(#bubbleHatch)" stroke="#64748b" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="648.0" y="199.0" text-anchor="middle" class="label-muted">PAD</text>
+  <line x1="680" y1="94" x2="680" y2="216" stroke="#b45309" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="688" y="116" class="label-bold" fill="#b45309">全部完成</text>
+  <text x="688" y="132" class="mono" fill="#b45309">T = 9 步</text>
+  <line x1="488" y1="94" x2="488" y2="216" stroke="#1e293b" stroke-width="1.8" stroke-dasharray="4,3"/>
+  <text x="488" y="246" text-anchor="middle" class="label-muted">批次 1 结束，R4~R6 苦等 6 步才获准入</text>
+  <text x="32" y="274" class="label-bold">B. 连续批处理（迭代级早退出 + 动态插队）</text>
+  <text x="788" y="274" text-anchor="end" class="label-muted">总步数 7 步｜气泡 1/21 (4.8%)｜平均完成 t=5.17</text>
+  <line x1="104" y1="286" x2="104" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="136.0" y="416" text-anchor="middle" class="tick">t=1</text>
+  <line x1="168" y1="286" x2="168" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="200.0" y="416" text-anchor="middle" class="tick">t=2</text>
+  <line x1="232" y1="286" x2="232" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="264.0" y="416" text-anchor="middle" class="tick">t=3</text>
+  <line x1="296" y1="286" x2="296" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="328.0" y="416" text-anchor="middle" class="tick">t=4</text>
+  <line x1="360" y1="286" x2="360" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="392.0" y="416" text-anchor="middle" class="tick">t=5</text>
+  <line x1="424" y1="286" x2="424" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="456.0" y="416" text-anchor="middle" class="tick">t=6</text>
+  <line x1="488" y1="286" x2="488" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="520.0" y="416" text-anchor="middle" class="tick">t=7</text>
+  <line x1="552" y1="286" x2="552" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="584.0" y="416" text-anchor="middle" class="tick">t=8</text>
+  <line x1="616" y1="286" x2="616" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="648.0" y="416" text-anchor="middle" class="tick">t=9</text>
+  <line x1="680" y1="286" x2="680" y2="400" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="92" y="307.0" text-anchor="end" class="label">槽位 1</text>
+  <text x="92" y="347.0" text-anchor="end" class="label">槽位 2</text>
+  <text x="92" y="387.0" text-anchor="end" class="label">槽位 3</text>
+  <rect x="104" y="286" width="448" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="104" y="326" width="448" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="104" y="366" width="448" height="34" rx="4" fill="url(#bubbleHatch)" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="105" y="327" width="126" height="32" rx="4" fill="#0f766e" stroke="#0f172a" stroke-width="1"/>
+  <text x="168.0" y="347.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R2 (2步)</text>
+  <rect x="105" y="287" width="254" height="32" rx="4" fill="#1e3a8a" stroke="#0f172a" stroke-width="1"/>
+  <text x="232.0" y="307.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R1 (4步)</text>
+  <rect x="233" y="327" width="190" height="32" rx="4" fill="#2563eb" stroke="#0f172a" stroke-width="1"/>
+  <text x="328.0" y="347.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R4 (3步)</text>
+  <rect x="105" y="367" width="382" height="32" rx="4" fill="#334155" stroke="#0f172a" stroke-width="1"/>
+  <text x="296.0" y="387.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R3 (6步)</text>
+  <rect x="361" y="287" width="190" height="32" rx="4" fill="#0284c7" stroke="#0f172a" stroke-width="1"/>
+  <text x="456.0" y="307.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R5 (3步)</text>
+  <rect x="425" y="327" width="126" height="32" rx="4" fill="#64748b" stroke="#0f172a" stroke-width="1"/>
+  <text x="488.0" y="347.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">R6 (2步)</text>
+  <line x1="552" y1="282" x2="552" y2="404" stroke="#b45309" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="560" y="304" class="label-bold" fill="#b45309">全部完成</text>
+  <text x="560" y="320" class="mono" fill="#b45309">T = 7 步</text>
+  <rect x="32" y="432" width="756" height="38" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <rect x="48" y="443" width="22" height="16" rx="3" fill="#1e3a8a" stroke="#0f172a" stroke-width="1"/>
+  <text x="78" y="455" class="label">有效解码步（产出新词元）</text>
+  <rect x="258" y="443" width="22" height="16" rx="3" fill="url(#bubbleHatch)" stroke="#64748b" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="288" y="455" class="label">PAD 气泡 / 尾部空闲槽位</text>
+  <line x1="472" y1="451" x2="504" y2="451" stroke="#b45309" stroke-width="2" stroke-dasharray="5,3"/>
+  <text x="512" y="455" class="label">连续批处理缩短耗时 22.2%，平均完成提早 31.1%</text>
+</svg>

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="490" viewBox="0 0 840 490" role="img" aria-label="INT4 离群值刻度坍塌与分组量化隔离示意图">
+  <title>INT4 离群值刻度坍塌与分组量化隔离示意图</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="838" height="488" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="30" y="34" class="title">INT4 均匀对称量化：离群值刻度压缩坍塌与分组量化（Group-wise）隔离对比</text>
+  <text x="30" y="54" class="subtitle">[数值验证] 有符号 INT4 仅提供 15 个离散刻度（q ∈ [-7, 7]），单一极大值会摧毁整组分辨率</text>
+  <rect x="28" y="74" width="784" height="112" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1"/>
+  <text x="44" y="96" class="label-bold">A. 正常均匀权重：[-1.2, -0.4, 0.0, 0.8, 1.6]（S = 0.2286）</text>
+  <text x="796" y="96" text-anchor="end" class="mono" fill="#0f766e">最大误差 0.1143 | 均值误差 0.0457</text>
+  <line x1="56.0" y1="142.0" x2="590.0" y2="142.0" stroke="#334155" stroke-width="1.8"/>
+  <line x1="56.0" y1="134.0" x2="56.0" y2="150.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="56.0" y="164.0" text-anchor="middle" class="tick">q=-7</text>
+  <line x1="94.1" y1="137.5" x2="94.1" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="132.3" y1="137.5" x2="132.3" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="170.4" y1="137.5" x2="170.4" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="170.4" y="164.0" text-anchor="middle" class="tick">q=-4</text>
+  <line x1="208.6" y1="137.5" x2="208.6" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="246.7" y1="137.5" x2="246.7" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="284.9" y1="137.5" x2="284.9" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="323.0" y1="134.0" x2="323.0" y2="150.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="323.0" y="164.0" text-anchor="middle" class="tick">q=0</text>
+  <line x1="361.1" y1="137.5" x2="361.1" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="399.3" y1="137.5" x2="399.3" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="437.4" y1="137.5" x2="437.4" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="475.6" y1="137.5" x2="475.6" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="475.6" y="164.0" text-anchor="middle" class="tick">q=4</text>
+  <line x1="513.7" y1="137.5" x2="513.7" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="551.9" y1="137.5" x2="551.9" y2="146.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="590.0" y1="134.0" x2="590.0" y2="150.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="590.0" y="164.0" text-anchor="middle" class="tick">q=7</text>
+  <circle cx="122.8" cy="142.0" r="5.5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="122.8" y="130.0" text-anchor="middle" class="mono">-1.2</text>
+  <circle cx="256.2" cy="142.0" r="5.5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="256.2" y="130.0" text-anchor="middle" class="mono">-0.4</text>
+  <circle cx="323.0" cy="142.0" r="5.5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="323.0" y="130.0" text-anchor="middle" class="mono">0.0</text>
+  <circle cx="456.5" cy="142.0" r="5.5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="456.5" y="130.0" text-anchor="middle" class="mono">0.8</text>
+  <circle cx="590.0" cy="142.0" r="5.5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="590.0" y="130.0" text-anchor="middle" class="mono">1.6</text>
+  <rect x="614" y="116" width="182" height="54" rx="5" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1"/>
+  <text x="705" y="137" text-anchor="middle" class="mono">q = [-5,-2,0,4,7]</text>
+  <text x="705" y="156" text-anchor="middle" class="label-muted">15 档刻度充分铺开</text>
+  <rect x="28" y="202" width="784" height="118" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
+  <text x="44" y="224" class="label-bold" fill="#92400e">B. 混入单一离群值 64.0：[-1.2, -0.4, 0.0, 0.8, 64.0]（S 暴涨至 9.1429）</text>
+  <text x="796" y="224" text-anchor="end" class="mono" fill="#b45309">最大误差 1.2000（放大 10.5x）</text>
+  <line x1="56.0" y1="276.0" x2="590.0" y2="276.0" stroke="#334155" stroke-width="1.8"/>
+  <line x1="56.0" y1="268.0" x2="56.0" y2="284.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="56.0" y="298.0" text-anchor="middle" class="tick">q=-7</text>
+  <line x1="94.1" y1="271.5" x2="94.1" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="132.3" y1="271.5" x2="132.3" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="170.4" y1="271.5" x2="170.4" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="170.4" y="298.0" text-anchor="middle" class="tick">q=-4</text>
+  <line x1="208.6" y1="271.5" x2="208.6" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="246.7" y1="271.5" x2="246.7" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="284.9" y1="271.5" x2="284.9" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="323.0" y1="268.0" x2="323.0" y2="284.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="323.0" y="298.0" text-anchor="middle" class="tick">q=0</text>
+  <line x1="361.1" y1="271.5" x2="361.1" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="399.3" y1="271.5" x2="399.3" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="437.4" y1="271.5" x2="437.4" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="475.6" y1="271.5" x2="475.6" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="475.6" y="298.0" text-anchor="middle" class="tick">q=4</text>
+  <line x1="513.7" y1="271.5" x2="513.7" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="551.9" y1="271.5" x2="551.9" y2="280.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="590.0" y1="268.0" x2="590.0" y2="284.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="590.0" y="298.0" text-anchor="middle" class="tick">q=7</text>
+  <rect x="269.0" y="248.0" width="108" height="22" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.3" stroke-dasharray="4,2"/>
+  <text x="323.0" y="263.0" text-anchor="middle" class="label-bold" fill="#92400e">前 4 项全归零!</text>
+  <circle cx="318.0" cy="276.0" r="5.5" fill="#b45309" stroke="#0f172a" stroke-width="1.1"/>
+  <circle cx="321.3" cy="276.0" r="5.5" fill="#b45309" stroke="#0f172a" stroke-width="1.1"/>
+  <circle cx="323.0" cy="276.0" r="5.5" fill="#b45309" stroke="#0f172a" stroke-width="1.1"/>
+  <circle cx="326.3" cy="276.0" r="5.5" fill="#b45309" stroke="#0f172a" stroke-width="1.1"/>
+  <circle cx="590.0" cy="276.0" r="5.5" fill="#b45309" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="590.0" y="264.0" text-anchor="middle" class="mono">64.0</text>
+  <rect x="614" y="248" width="182" height="54" rx="5" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+  <text x="705" y="269" text-anchor="middle" class="mono" fill="#92400e">q = [0, 0, 0, 0, 7]</text>
+  <text x="705" y="288" text-anchor="middle" class="label-muted">正常语义特征瞬间坍塌</text>
+  <rect x="28" y="336" width="784" height="134" rx="6" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="44" y="358" class="label-bold" fill="#0f766e">C. 分组量化物理隔离（Group Size G = 4）：正常组与离群组各自独立定标</text>
+  <text x="796" y="358" text-anchor="end" class="mono" fill="#0f766e">全局最大误差降至 0.0571</text>
+  <text x="56" y="382" class="label-muted">组 1（前 4 项）：S1 = 0.1714，q = [-7, -2, 0, 5]</text>
+  <line x1="56.0" y1="420.0" x2="460.0" y2="420.0" stroke="#334155" stroke-width="1.8"/>
+  <line x1="56.0" y1="412.0" x2="56.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="56.0" y="442.0" text-anchor="middle" class="tick">q=-7</text>
+  <line x1="84.9" y1="415.5" x2="84.9" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="113.7" y1="415.5" x2="113.7" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="142.6" y1="415.5" x2="142.6" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="142.6" y="442.0" text-anchor="middle" class="tick">q=-4</text>
+  <line x1="171.4" y1="415.5" x2="171.4" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="200.3" y1="415.5" x2="200.3" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="229.1" y1="415.5" x2="229.1" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="258.0" y1="412.0" x2="258.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="258.0" y="442.0" text-anchor="middle" class="tick">q=0</text>
+  <line x1="286.9" y1="415.5" x2="286.9" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="315.7" y1="415.5" x2="315.7" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="344.6" y1="415.5" x2="344.6" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="373.4" y1="415.5" x2="373.4" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="373.4" y="442.0" text-anchor="middle" class="tick">q=4</text>
+  <line x1="402.3" y1="415.5" x2="402.3" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="431.1" y1="415.5" x2="431.1" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="460.0" y1="412.0" x2="460.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="460.0" y="442.0" text-anchor="middle" class="tick">q=7</text>
+  <circle cx="56.0" cy="420.0" r="5.5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="56.0" y="408.0" text-anchor="middle" class="mono">-1.2</text>
+  <circle cx="190.7" cy="420.0" r="5.5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="190.7" y="408.0" text-anchor="middle" class="mono">-0.4</text>
+  <circle cx="258.0" cy="420.0" r="5.5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="258.0" y="408.0" text-anchor="middle" class="mono">0.0</text>
+  <circle cx="392.7" cy="420.0" r="5.5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="392.7" y="408.0" text-anchor="middle" class="mono">0.8</text>
+  <line x1="490" y1="374" x2="490" y2="454" stroke="#99f6e4" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="516" y="382" class="label-muted">组 2（离群项）：S2 = 9.1429，q = [7]</text>
+  <line x1="526.0" y1="420.0" x2="756.0" y2="420.0" stroke="#334155" stroke-width="1.8"/>
+  <line x1="526.0" y1="412.0" x2="526.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="526.0" y="442.0" text-anchor="middle" class="tick">q=-7</text>
+  <line x1="542.4" y1="415.5" x2="542.4" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="558.9" y1="415.5" x2="558.9" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="575.3" y1="415.5" x2="575.3" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="575.3" y="442.0" text-anchor="middle" class="tick">q=-4</text>
+  <line x1="591.7" y1="415.5" x2="591.7" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="608.1" y1="415.5" x2="608.1" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="624.6" y1="415.5" x2="624.6" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="641.0" y1="412.0" x2="641.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="641.0" y="442.0" text-anchor="middle" class="tick">q=0</text>
+  <line x1="657.4" y1="415.5" x2="657.4" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="673.9" y1="415.5" x2="673.9" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="690.3" y1="415.5" x2="690.3" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="706.7" y1="415.5" x2="706.7" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <text x="706.7" y="442.0" text-anchor="middle" class="tick">q=4</text>
+  <line x1="723.1" y1="415.5" x2="723.1" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="739.6" y1="415.5" x2="739.6" y2="424.5" stroke="#64748b" stroke-width="1.1"/>
+  <line x1="756.0" y1="412.0" x2="756.0" y2="428.0" stroke="#64748b" stroke-width="1.1"/>
+  <text x="756.0" y="442.0" text-anchor="middle" class="tick">q=7</text>
+  <circle cx="756.0" cy="420.0" r="5.5" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="756.0" y="408.0" text-anchor="middle" class="mono">64.0</text>
+</svg>

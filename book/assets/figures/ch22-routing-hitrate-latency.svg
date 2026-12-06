@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="440" viewBox="0 0 880 440" role="img" aria-label="集群网关路由对比：前缀命中率扩展性与热点 P99 TTFT">
+  <title>集群网关路由对比：前缀命中率扩展性与热点 P99 TTFT</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="878" height="438" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="34" class="title">大规模集群网关路由离散仿真：无状态轮询 vs 纯亲和 vs KV-Aware 有界负载</text>
+  <text x="28" y="54" class="subtitle">1,600 请求混合负载（32% 热点共享前缀 + 68% 多轮对话）；总到达速率随副本数 N 线性扩展</text>
+  <text x="244" y="84" text-anchor="middle" class="label-bold">左图：前缀缓存命中率随副本数 N 的变化</text>
+  <line x1="68.0" y1="344.0" x2="420.0" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="348.0" text-anchor="end" class="tick">0%</text>
+  <line x1="68.0" y1="294.4" x2="420.0" y2="294.4" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="298.4" text-anchor="end" class="tick">20%</text>
+  <line x1="68.0" y1="244.8" x2="420.0" y2="244.8" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="248.8" text-anchor="end" class="tick">40%</text>
+  <line x1="68.0" y1="195.2" x2="420.0" y2="195.2" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="199.2" text-anchor="end" class="tick">60%</text>
+  <line x1="68.0" y1="145.6" x2="420.0" y2="145.6" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="149.6" text-anchor="end" class="tick">80%</text>
+  <line x1="68.0" y1="96.0" x2="420.0" y2="96.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="60.0" y="100.0" text-anchor="end" class="tick">100%</text>
+  <line x1="68.0" y1="96.0" x2="68.0" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="68.0" y="362.0" text-anchor="middle" class="tick">N=1</text>
+  <line x1="138.4" y1="96.0" x2="138.4" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="138.4" y="362.0" text-anchor="middle" class="tick">N=2</text>
+  <line x1="208.8" y1="96.0" x2="208.8" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="208.8" y="362.0" text-anchor="middle" class="tick">N=4</text>
+  <line x1="279.2" y1="96.0" x2="279.2" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="279.2" y="362.0" text-anchor="middle" class="tick">N=8</text>
+  <line x1="349.6" y1="96.0" x2="349.6" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="349.6" y="362.0" text-anchor="middle" class="tick">N=16</text>
+  <line x1="420.0" y1="96.0" x2="420.0" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="420.0" y="362.0" text-anchor="middle" class="tick">N=32</text>
+  <line x1="68.0" y1="96.0" x2="68.0" y2="344.0" stroke="#334155" stroke-width="1.4"/>
+  <line x1="68.0" y1="344.0" x2="420.0" y2="344.0" stroke="#334155" stroke-width="1.4"/>
+  <polyline fill="none" stroke="#d97706" stroke-width="2.1" stroke-dasharray="6,3" points="68.0,149.6 138.4,140.0 208.8,142.3 279.2,140.6 349.6,145.3 420.0,154.1"/>
+  <polyline fill="none" stroke="#1d4ed8" stroke-width="2.4" points="68.0,149.6 138.4,154.9 208.8,161.6 279.2,160.2 349.6,167.9 420.0,179.4"/>
+  <polyline fill="none" stroke="#dc2626" stroke-width="2.2" stroke-dasharray="2,3" points="68.0,149.6 138.4,185.3 208.8,228.4 279.2,240.5 349.6,261.7 420.0,267.7"/>
+  <polygon points="68.0,145.1 64.0,153.1 72.0,153.1" fill="#d97706"/>
+  <polygon points="138.4,135.5 134.4,143.5 142.4,143.5" fill="#d97706"/>
+  <polygon points="208.8,137.8 204.8,145.8 212.8,145.8" fill="#d97706"/>
+  <polygon points="279.2,136.1 275.2,144.1 283.2,144.1" fill="#d97706"/>
+  <polygon points="349.6,140.8 345.6,148.8 353.6,148.8" fill="#d97706"/>
+  <polygon points="420.0,149.6 416.0,157.6 424.0,157.6" fill="#d97706"/>
+  <circle cx="68.0" cy="149.6" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="138.4" cy="154.9" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="208.8" cy="161.6" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="279.2" cy="160.2" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="349.6" cy="167.9" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <circle cx="420.0" cy="179.4" r="4.0" fill="#1d4ed8" stroke="#ffffff" stroke-width="1"/>
+  <rect x="64.5" y="146.1" width="7" height="7" fill="#dc2626"/>
+  <rect x="134.9" y="181.8" width="7" height="7" fill="#dc2626"/>
+  <rect x="205.3" y="224.9" width="7" height="7" fill="#dc2626"/>
+  <rect x="275.7" y="237.0" width="7" height="7" fill="#dc2626"/>
+  <rect x="346.1" y="258.2" width="7" height="7" fill="#dc2626"/>
+  <rect x="416.5" y="264.2" width="7" height="7" fill="#dc2626"/>
+  <text x="412.0" y="144.1" text-anchor="end" class="mono" fill="#b45309">76.6%</text>
+  <text x="412.0" y="197.4" text-anchor="end" class="mono" fill="#1d4ed8">66.4%</text>
+  <text x="412.0" y="257.7" text-anchor="end" class="mono" fill="#dc2626">30.8%</text>
+  <text x="244.0" y="382" text-anchor="middle" class="axis-label">推理副本实例数 N</text>
+  <text x="20" y="220.0" text-anchor="middle" class="axis-label" transform="rotate(-90 20 220.0)">前缀缓存命中率 (%)</text>
+  <text x="680" y="84" text-anchor="middle" class="label-bold">右图：热点倾斜下 P99 TTFT 对比（N=8 与 N=32）</text>
+  <line x1="508.0" y1="344.0" x2="852.0" y2="344.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="500.0" y="348.0" text-anchor="end" class="tick">0</text>
+  <line x1="508.0" y1="282.0" x2="852.0" y2="282.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="500.0" y="286.0" text-anchor="end" class="tick">600</text>
+  <line x1="508.0" y1="220.0" x2="852.0" y2="220.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="500.0" y="224.0" text-anchor="end" class="tick">1200</text>
+  <line x1="508.0" y1="158.0" x2="852.0" y2="158.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="500.0" y="162.0" text-anchor="end" class="tick">1800</text>
+  <line x1="508.0" y1="96.0" x2="852.0" y2="96.0" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="500.0" y="100.0" text-anchor="end" class="tick">2400</text>
+  <line x1="508.0" y1="96.0" x2="508.0" y2="344.0" stroke="#334155" stroke-width="1.4"/>
+  <line x1="508.0" y1="344.0" x2="852.0" y2="344.0" stroke="#334155" stroke-width="1.4"/>
+  <rect x="523.0" y="275.5" width="34.0" height="68.5" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1.4"/>
+  <text x="540.0" y="269.5" text-anchor="middle" class="tick">663</text>
+  <rect x="569.0" y="305.7" width="34.0" height="38.3" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+  <text x="586.0" y="299.7" text-anchor="middle" class="tick">371</text>
+  <rect x="615.0" y="322.6" width="34.0" height="21.4" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="632.0" y="316.6" text-anchor="middle" class="tick">207</text>
+  <text x="586.0" y="362.0" text-anchor="middle" class="axis-label">N = 8 副本</text>
+  <rect x="697.0" y="240.5" width="34.0" height="103.5" rx="3" fill="#fee2e2" stroke="#dc2626" stroke-width="1.4"/>
+  <text x="714.0" y="234.5" text-anchor="middle" class="tick">1001</text>
+  <rect x="743.0" y="113.7" width="34.0" height="230.3" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.4"/>
+  <text x="760.0" y="107.7" text-anchor="middle" class="tick">2228</text>
+  <rect x="789.0" y="329.6" width="34.0" height="14.4" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="806.0" y="323.6" text-anchor="middle" class="tick">139</text>
+  <text x="760.0" y="362.0" text-anchor="middle" class="axis-label">N = 32 副本</text>
+  <text x="454" y="220.0" text-anchor="middle" class="axis-label" transform="rotate(-90 454 220.0)">P99 首字延迟 TTFT (ms)</text>
+  <rect x="68" y="396" width="784" height="30" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1"/>
+  <rect x="86" y="407" width="10" height="10" fill="#dc2626"/>
+  <text x="104" y="415" class="label">无状态轮询 (缓存 1/N 塌缩)</text>
+  <polygon points="344,406 339,416 349,416" fill="#d97706"/>
+  <text x="357" y="415" class="label">纯前缀亲和 (热点排队雪崩)</text>
+  <circle cx="604" cy="411" r="5" fill="#1d4ed8"/>
+  <text x="617" y="415" class="label-bold">KV-Aware 有界负载 (双优)</text>
+</svg>

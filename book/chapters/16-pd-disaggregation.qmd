@@ -1,0 +1,166 @@
+# Prefill-Decode 物理解耦与跨网 KV 迁移 {#sec-ch16}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已掌握第 @sec-ch04 章中 Prefill 与 Decode 的算术强度二象性、第 @sec-ch06 章中连续批处理与 Chunked Prefill 的调度机制，以及第 @sec-ch14 章中张量并行的互联带宽约束。
+
+经过前面章节的层层演进，我们似乎已经能够在单机或多机上顺畅地部署百亿乃至千亿参数的大模型。然而，当你真正把一套连续批处理引擎推上线、同时承接长文档摘要与交互式对话流量时，监控大盘上依然会反复出现棘手的尾延迟毛刺：上百位正在以 $15\,\mathrm{ms}$ 节拍流畅接收回复的 Decode 用户，突然在某一步被一条突袭而来的万字 Prompt 硬生生卡住超过 $200\,\mathrm{ms}$！第 @sec-ch06 章的 Chunked Prefill 固然能用小块切分暂时抚平毛刺，却以拉长首字延迟、反复读取权重以及死锁统一硬件配比为代价。
+
+彻底根治算力密集与访存密集两类负载互伤的架构革命，是 **Prefill-Decode 物理解耦（PD Disaggregation）**——把集群彻底拆分为专精算力的 P 节点池与专精带宽容量的 D 节点池。可一旦拆开，单个万字上下文高达 $3.05\,\mathrm{GiB}$ 的 KV Cache 该如何跨越网络搬运而不把延迟优势吃光？本章将沿着 DistServe、Splitwise 与 Mooncake 的工业演进脉络，建立精确的跨网 KV 字节账本，拆解 GPUDirect RDMA 零拷贝与逐层算传重叠（隐藏高达 $98.75\%$ 传输耗时）的底层机理，并通过离散仿真划定网卡带宽生死线。
+:::
+
+回顾第 @sec-ch04 章建立的 Roofline 物理图像，大语言模型推理在同一个请求生命周期内，会经历截然相反的两种物理形态。在**预填充（Prefill）**阶段，成百上千乃至数万个输入词元一次性涌入网络，核心算子是大规模矩阵-矩阵乘法（GEMM），算术强度极高，处于纯粹的**算力受限（Compute-bound）**状态；而在紧随其后的**解码（Decode）**阶段，每个请求每步只推进单个新词元，计算退化为矩阵-向量乘法（GEMV），算术强度断崖跌落，超过 $95\%$ 的张量核心算力陷入闲置，系统彻底沦为**访存受限（Memory-bound）**状态。
+
+在早期的推理引擎设计中，大家习以为常地把 Prefill 与 Decode 塞在同一组 GPU 上混合调度（**混部架构，Colocation**）。可只要线上流量规模稍大、输入长度方差拉开，这种“把截然对立的两种负载绑在同一张工作台上”的做法就会暴露出不可调和的结构性冲突。
+
+---
+
+## 混部架构的四重结构性冲突与 Chunked Prefill 的局限 {#sec-ch16-colocation-conflict}
+
+混部架构最显性的故障称为**推理干扰（Prefill-Decode Interference）**。假设一组 8 卡 H100 正在以稳定的 $15\,\mathrm{ms}$ 迭代间隔为 $128$ 位并发对话用户吐字。突然，第 $129$ 位用户提交了一篇 $10{,}000$ 词元的长财报分析请求。只要调度器将这段长文本的 Prefill 放进当前前向迭代，这 $10{,}000$ 个词元的庞大矩阵乘与全规约通信就会瞬间吃满全部张量核心与 NVLink 带宽长达 $160 \sim 250\,\mathrm{ms}$；与此同时，那 $128$ 位原本只需 $15\,\mathrm{ms}$ 就能拿到下一个字的在线用户被迫集体陪跑，字间延迟的 P99 尾刺瞬间暴涨超过一个数量级！
+
+如果仅仅是卡顿，或许还能靠调度技巧修修补补；但 @zhong2024distserve 在 DistServe 研究中深刻指出，混部架构的病根远不止排队干扰，而是 Prefill 与 Decode 在**四个正交的系统维度**上存在不可兼得的结构性错配。第一重错配在**算力与带宽资源比**：Prefill 极度饥渴 FP16/FP8 Tensor Core 峰值算力（TFLOPS），而 Decode 真正饥渴的是 HBM 显存容量（装下大并发 KV）与 HBM 总线带宽（TB/s）。第二重错配在**核心服务等级协议（SLO）**：Prefill 紧盯首字延迟（TTFT），渴望瞬间独占算力速战速决；Decode 紧盯字间延迟稳定性（TPOT / ITL P99），严禁任何偶发性长时抢占。第三重错配在**批处理偏好**：长序列 Prefill 往往单条请求就足以打满 GPU 算力屋顶，强行合并大 Batch 反而让所有请求的 TTFT 同步恶化；反观 Decode 则极度依赖大并发批处理来平摊静态权重的读取开销。第四重错配则落在**最优分布式并行度**上：正如第 @sec-ch14 章所算，Prefill 载荷动辄数十 MiB、极易在跨卡 `All-Reduce` 上陷入带宽泥潭，因此往往更偏爱**低 TP、高 DP** 以减少同步税；而 Decode 既渴望高 TP 聚合多卡 HBM 带宽压低单步延迟，又需要充足显存池托举高并发批处理。
+
+| 系统维度 | Prefill 阶段（首字生成） | Decode 阶段（逐字输出） |
+| :--- | :--- | :--- |
+| Roofline 物理瓶颈 | 计算受限（GEMM，算力密集） | 访存受限（GEMV，带宽与容量密集） |
+| 核心敏感 SLO 指标 | TTFT（首字延迟） | ITL P99 / TPOT（字间延迟稳定性） |
+| 最渴望的硬件特征 | 极致 Tensor Core 浮点算力（TFLOPS） | 超大 HBM 容量与高 HBM 读写带宽（TB/s） |
+| 批处理收益特征 | 单条长输入即可饱和，合批反增延迟 | 强烈依赖大 Batch 平摊静态权重读取 |
+| 最优并行策略偏好 | 适度低 TP + 高 DP（压缩通信带宽税） | 高 TP 聚合带宽 + 大并发批处理 |
+
+: Prefill 与 Decode 两阶段在硬件特征与并行偏好上的结构性错配对照 {#tbl-ch16-persona}
+
+在第 @sec-ch06 章中，我们介绍过 Sarathi-Serve（@agrawal2024sarathi）与 vLLM 采用的 **Chunked Prefill（分块预填充）**：把 $10{,}000$ 词元的长输入切分成 $20$ 个 $C = 512$ 词元的小块，每轮迭代只塞入 $1$ 个小块并与正在运行的 Decode 词元混合成批，借此把 Decode 的卡顿尖峰削平。在单卡或中小规模部署中，Chunked Prefill 无疑是一味极具性价比的缓解方案，但在超大规模云服务集群里，它依然存在三道无法根治的局限。
+
+首先是**重复读权导致的 TTFT 被动拉长**。以 `Llama-3-70B`（FP16、$\mathrm{TP} = 8$，每卡权重约 $17.64\,\mathrm{GB}$）为例，按 H100 实际有效 HBM 带宽（约 $3.0\,\mathrm{TB/s}$）做 `[解析估算]`，完整读取一遍权重耗时约 $5.9\,\mathrm{ms}$。原本一口气算完 $10{,}000$ 词元只需读取 $1$ 次权重；强行切成 $20$ 块穿插进 $20$ 轮迭代后，整份权重被迫在 $20$ 轮里被重复搬运了 $20$ 次，仅冗余读权与内核调度开销就额外吞掉数十至上百毫秒，使长输入的 TTFT 显著退化。其次是**算术强度与缓存局部性双降**，小块计算无法像整段输入那样充分发挥 L2 缓存复用，且每次小块计算仍需重复读取前面已算块的全部历史 KV，导致 KV 读取量随分块数呈平方级增长！最后也是最根本的，只要两者仍绑在同一组 GPU 上，第四重错配就永远无解——你既不能为 P 与 D 分别选购性价比最高的异构显卡，也无法为它们各自独立设置最优的 TP/DP 并行度。
+
+---
+
+## PD 物理解耦的架构演进：DistServe、Splitwise 与 Mooncake {#sec-ch16-evolution}
+
+既然混部架构在物理本质上强迫两种相反的负载互相妥协，最彻底的工程破局便是将集群在物理节点级别拆分为职能纯粹的两座池子——**Prefill-Decode 物理解耦（PD Disaggregation）**，其与传统混部架构的拓扑对照如 @fig-ch16-pd-topology 所示。
+
+```{mermaid}
+%%| label: fig-ch16-pd-topology
+%%| fig-cap: "传统混部架构（Colocation）与现代 PD 物理解耦架构（DistServe / Mooncake）的集群拓扑对比"
+flowchart TB
+    subgraph Coloc["传统混部架构（Colocation）"]
+        direction LR
+        REQ1["长/短混合请求流"] --> MIX["统一 GPU 实例池<br/>Prefill 与 Decode 争抢算力与带宽<br/>(共享同一 TP 并行度与硬件型号)"]
+    end
+    subgraph Disagg["现代 PD 物理解耦架构（DistServe / Mooncake）"]
+        direction LR
+        REQ2["用户请求入口"] --> ROUTER["全局调度与前缀感知路由"]
+        ROUTER -->|"新请求 / 未命中后缀"| PPOOL["Prefill 节点池 (P Pool)<br/>高算力 GPU + 低 TP/高 DP<br/>全速算完首字后立即释放显存"]
+        PPOOL -.->|"GPUDirect RDMA 逐层异步迁移 KV"| DPOOL["Decode 节点池 (D Pool)<br/>高带宽大显存 GPU + 高并发批处理<br/>零抢占、ITL P99 极度平稳"]
+        PPOOL <-->|"冷热分层暂存与跨机前缀共享"| KVPOOL["全局池化 KV 缓存池 (Mooncake)<br/>聚合集群富余 CPU DRAM / NVMe SSD"]
+        KVPOOL -.->|"前缀命中直通拉取"| DPOOL
+    end
+```
+
+在解耦架构下，**Prefill 池（P 节点）**专门部署算力密度最高的 GPU，收到新请求后全速独占张量核心执行一次完整的前向 Prefill，产出第 $1$ 个输出词元及全部历史 KV Cache，随即通过高速网络将 KV 状态异步迁移至 D 节点，自身立即清空显存迎接下一条新请求；**Decode 池（D 节点）**则专门承接迁移而来的 KV 状态，利用连续批处理聚拢成百上千路同质解码请求平稳吐字。由于物理上彻底隔绝了任何突发长 Prefill 的算力抢占，D 节点的单步迭代时间高度可预测，ITL P99 曲线稳如直线。
+
+工业界与学术界围绕这一范式先后走过了三座标志性里程碑。**DistServe**（@zhong2024distserve）首次从 Goodput（同时严格满足 TTFT 与 TPOT 双 SLO 的有效吞吐）视角建立了定量优化框架，证明解耦后针对 P 池和 D 池分别搜索独立的并行拓扑，可在相同硬件成本下把满足严苛延迟约束的有效吞吐推高数倍。**Splitwise**（@patel2024splitwise）将解耦进一步推向**异构硬件混搭降本**：用单价昂贵、算力登顶的旗舰卡（如 H100 SXM）组建 P 池，而用每美元显存容量与带宽更具优势的机型（如 PCIe 形态或上一代大显存卡）组建 D 池，让每一分硬件采购预算都精准花在瓶颈刀刃上。**Mooncake**（@qin2025mooncake）则完成了从“以计算为中心”到**“以 KVCache 为中心（KVCache-centric）”**的范式跃迁：它敏锐地盘活了数据中心 GPU 服务器上长期闲置的海量主机 DRAM（每机 $1 \sim 2\,\mathrm{TiB}$）与 NVMe SSD，将全集群的跨机内存聚合成一座全局分布式 KV 缓存池——既能在 D 节点显存突发打满时充当削峰填谷的中转站，更能天然打破单机孤岛，实现跨节点、跨集群的全局前缀缓存复用！
+
+---
+
+## 跨网 KV 迁移的字节账本与传输延迟边界 {#sec-ch16-byte-ledger}
+
+PD 物理解耦的蓝图听起来无可挑剔，但每位务实的系统工程师都会立刻抛出最尖锐的质疑：**把 P 节点算好的巨型 KV Cache 跨越网络搬到 D 节点，网络传输时间不会把拆池省出来的延迟全部反噬干净吗？**
+
+让我们不凭感觉猜测，直接以全书标本 `Llama-3-70B`（FP16，$L = 80$ 层，$H_{\mathrm{KV}} = 8$，$d_h = 128$，每元素 $2\,\mathrm{B}$）处理一条 $S = 10{,}000$ 词元长 Prompt 为例，做一笔严丝合缝的字节级 `[解析估算]`。
+
+在单层内，单个词元的 Key 与 Value 共占 $2 \times 8 \times 128 \times 2\,\mathrm{B} = 4{,}096\,\mathrm{B} = \mathbf{4\,\mathrm{KiB}}$；汇总全模型 $80$ 层，单词元 KV 体积恰好为 $80 \times 4\,\mathrm{KiB} = \mathbf{320\,\mathrm{KiB}}$（$327{,}680\,\mathrm{B}$）。当输入长度达到 $S = 10{,}000$ 词元时，整条请求需要跨网迁移的总字节数为：
+
+$$
+V_{\mathrm{total}} = 10{,}000 \times 327{,}680\,\mathrm{B} = 3{,}276{,}800{,}000\,\mathrm{B} \approx \mathbf{3.05\,\mathrm{GiB}} \; (\mathbf{3.2768\,\mathrm{GB}})
+$$ {#eq-ch16-kv-volume}
+
+其中，**单个 Transformer 层**产生的 KV Cache 恰好是 $10{,}000 \times 4{,}096\,\mathrm{B} = 40{,}960{,}000\,\mathrm{B} = \mathbf{40.96\,\mathrm{MB}}$（约 $39.06\,\mathrm{MiB}$）。
+
+现在把这 $3.2768\,\mathrm{GB}$ 账单放到不同速率的机间网络上检验传输下界（注意十进制网卡速率 `Gbps` 除以 $8$ 换算为 `GB/s`，且不计协议头损耗）：如果在传统万兆以太网（$10\,\mathrm{Gbps} = 1.25\,\mathrm{GB/s}$）上传输，纯发送就要死等整整 **$2{,}621\,\mathrm{ms}$（超过 $2.6$ 秒）**，PD 分离直接宣告破产；在 $100\,\mathrm{Gbps}$（$12.5\,\mathrm{GB/s}$）高速网卡上，打包串行发送仍需 **$262.14\,\mathrm{ms}$**；即便升级到主流数据中心标配的 $400\,\mathrm{Gbps}$（$50\,\mathrm{GB/s}$）InfiniBand / RoCE 网卡，整包串行发送依然要暴露 **$65.54\,\mathrm{ms}$**；唯有把单卡互联推高至 $800\,\mathrm{Gbps}$（$100\,\mathrm{GB/s}$）或采用多卡并行多轨传输，串行时间才能压至 $32.77\,\mathrm{ms}$。显然，如果不对传输机制本身做系统级重构，动辄几十到上百毫秒的跨网税依然令人难以接受。
+
+---
+
+## 消除传输税的核心武器：GPUDirect RDMA 与逐层算传重叠 {#sec-ch16-overlap-mechanism}
+
+现代 PD 解耦集群之所以能将 $3.05\,\mathrm{GiB}$ 的跨网传输延迟压缩到几乎不可感知（不到 $1\,\mathrm{ms}$），依靠的是硬件旁路、算法减负与时间流水三项技术的精密配合。
+
+第一项基石是硬件层的 **GPUDirect RDMA（远程直接内存访问）**。在传统 TCP/IP 套接字通信中，数据从 P 节点的 GPU 显存抵达 D 节点的 GPU 显存，必须经由 PCIe 拷入发送端 CPU 内存、陷入操作系统内核拷贝进套接字缓冲、推上物理网卡、跨交换机到达接收端网卡、再穿过接收端内核与 CPU 内存、最后通过 PCIe 写入目标 GPU HBM——一路多达四次冗余内存拷贝与频繁的 CPU 中断调度。而 GPUDirect RDMA 彻底绕开了双方 CPU 与操作系统内核：发送端 InfiniBand / RoCEv2 网卡芯片通过 PCIe 交换矩阵直接按物理地址读取 P-GPU HBM 中的 KV 显存页，跨越无损网络后由目标端网卡 DMA 引擎直接写入 D-GPU 上由 PagedAttention 预先分配好的物理 Block 中，实现端到端的**零 CPU 介入、零内存拷贝（Zero-Copy）**。与此同时，模型架构自身的演进也在源头上持续为网络减负——相比传统 MHA，GQA 已将 KV 载荷缩小 $8\times$，而第 @sec-ch18 章的 DeepSeek MLA 更会将单词元 KV 体积再砍去数倍！
+
+第二项真正化腐朽为神奇的时间维度武器，是 **逐层计算-传输重叠（Layer-wise Computation-Communication Overlap）**。仔细观察 Transformer 的前向数据依赖：当 P 节点算完第 $1$ 层的注意力投影时，第 $1$ 层的 $40.96\,\mathrm{MB}$ KV Cache 就已经彻底定型，后续第 $2 \sim 80$ 层的计算绝不会再去改写第 $1$ 层的任何历史 KV！因此，P 节点完全不必傻等全部 $80$ 层算完再打包发货，而是每算完一层，立刻在独立的异步 RDMA 拷贝流上发起该层 KV 的点对点发送指令，同时 Tensor Core 计算流毫不停歇地迈入下一层前向计算！
+
+::: {.callout-tip title="核心直觉：边烤边送的流水线厨房"}
+设想厨房要制作一份包含 $80$ 道冷盘的宴席送往隔壁大厅。如果厨师非要等 $80$ 道菜全摆满灶台才叫传菜员一次推车送走，客人就必须承受“做菜总时间 + 推车总时间”的双重等待；可只要每做好第 $l$ 道菜（耗时 $t_{\mathrm{comp}}$），传菜员立刻趁厨师做第 $l + 1$ 道菜的工夫将其端走（耗时 $t_{\mathrm{comm}}$），只要传菜比做菜快（$t_{\mathrm{comm}} \le t_{\mathrm{comp}}$），客人最终多等的永远只有**最后第 $80$ 道菜端出门的那短短一瞬间**！
+:::
+
+让我们用精确的数学公式刻画这条双流流水线。设模型总层数为 $L$，单层计算耗时为 $t_{\mathrm{comp}}$，单层 KV 的 RDMA 传输耗时为 $t_{\mathrm{comm}}$。第 $1$ 层在 $t_{\mathrm{comp}}$ 时刻启动发送，此后每推进一层，计算流与网卡流同步受限于两者中较慢的那一方 $\max(t_{\mathrm{comp}}, t_{\mathrm{comm}})$，直到最后第 $L$ 层收尾。由此可得逐层算传重叠总耗时的**统一闭式解**：
+
+$$
+T_{\mathrm{PD\_overlap}} = t_{\mathrm{comp}} + t_{\mathrm{comm}} + (L - 1) \cdot \max\big(t_{\mathrm{comp}},\, t_{\mathrm{comm}}\big)
+$$ {#eq-ch16-overlap}
+
+@eq-ch16-overlap 瞬间划出了 PD 解耦的**网络带宽生死线**！当网卡足够快、满足**计算主导条件 $t_{\mathrm{comm}} \le t_{\mathrm{comp}}$** 时，公式坍缩为 $T_{\mathrm{PD\_overlap}} = L \cdot t_{\mathrm{comp}} + t_{\mathrm{comm}}$。对比纯计算时间 $L \cdot t_{\mathrm{comp}}$，全部 $L$ 层的巨量网络传输中，有整整 $L - 1$ 层被严丝合缝地吞没在计算时间之内，暴露在端到端关键路径上的延迟仅仅剩下最后第 $L$ 层的唯一一次发送 $t_{\mathrm{comm}}$，通信隐藏率高达 $\frac{L - 1}{L}$——对于 $L = 80$ 层的 `Llama-3-70B`，精确达到 $\frac{79}{80} = \mathbf{98.75\%}$！反之，一旦网卡带宽不足落入**网络主导区 $t_{\mathrm{comm}} > t_{\mathrm{comp}}$**，公式立刻恶化为 $t_{\mathrm{comp}} + L \cdot t_{\mathrm{comm}}$：上一层的 KV 还没发完，下一层已经算好，新产出的 KV 只能在发送队列里越积越长，大量传输延迟重新暴露到关键路径上。
+
+---
+
+## 可复现离散仿真：80 层串行阻塞 vs 逐层算传重叠 {#sec-ch16-experiments}
+
+仓库配套脚本 `scripts/pd_pp_sim.py` 中的 `simulate_pd_kv_transfer` 函数以纯 Python 离散事件推进了 Compute Stream 与 RDMA NIC Stream 的异步时序，精确复现了 `Llama-3-70B`（$L = 80$ 层，$10{,}000$ 词元，$40.96\,\mathrm{MB}$/层，总计 $3.2768\,\mathrm{GB} \approx 3.05\,\mathrm{GiB}$）在单层计算耗时 $t_{\mathrm{comp}} = 2.00\,\mathrm{ms}$（$80$ 层纯计算 $160.00\,\mathrm{ms}$）条件下的四组对照实验：
+
+```python
+compute_free, rdma_free = 0.0, 0.0
+for _ in range(num_layers):
+    comp_end = compute_free + layer_compute_ms
+    compute_free = comp_end
+    comm_start = max(comp_end, rdma_free)
+    rdma_free = comm_start + layer_transfer_ms
+total_time_ms = max(compute_free, rdma_free)
+```
+
+运行 `scripts/pd_pp_sim.py` 得到的 `[离散仿真]` 精确结果汇总于 @tbl-ch16-sim 与 @fig-ch16-overlap：
+
+| 传输模式 | RDMA 网卡速率 | 单层传输耗时（ms） | 端到端总耗时（ms） | 暴露通信延迟（ms） | 通信隐藏率 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| 串行阻塞（算完打包发） | $400\,\mathrm{Gbps}$ | $0.82$ | $225.54$ | $65.54$ | $0.00\%$ |
+| 逐层算传重叠（异步流） | $400\,\mathrm{Gbps}$ | $0.82$ | $160.82$ | $0.82$ | $98.75\%$ |
+| 串行阻塞（算完打包发） | $100\,\mathrm{Gbps}$ | $3.28$ | $422.14$ | $262.14$ | $0.00\%$ |
+| 逐层算传重叠（异步流） | $100\,\mathrm{Gbps}$ | $3.28$ | $264.14$ | $104.14$ | $60.27\%$ |
+
+: `Llama-3-70B`（$10{,}000$ 词元，$80$ 层纯计算 $160.00\,\mathrm{ms}$）串行传输与逐层算传重叠的离散事件仿真对比（`scripts/pd_pp_sim.py` `[离散仿真]`） {#tbl-ch16-sim}
+
+![Llama-3-70B（10K 上下文，3.05 GiB KV）：80 层串行阻塞 vs 逐层算传重叠](../assets/figures/ch16-pd-serial-vs-overlap.svg){#fig-ch16-overlap}
+
+对比 @tbl-ch16-sim 与 @fig-ch16-overlap 的三道时间轨，两个关键的工程结论一目了然。在 $400\,\mathrm{Gbps}$（$50\,\mathrm{GB/s}$）高速 RDMA 网络下，单层传输耗时 $t_{\mathrm{comm}} = 0.8192\,\mathrm{ms}$ 远小于单层计算耗时 $2.00\,\mathrm{ms}$，开启逐层算传重叠后，端到端总耗时从串行的 $225.54\,\mathrm{ms}$ 断崖收敛至 **$160.82\,\mathrm{ms}$**——高达 $64.72\,\mathrm{ms}$ 的网络通信彻底隐形，最终仅暴露最后第 $80$ 层的 **$0.82\,\mathrm{ms}$** 尾延迟（隐藏率精确等于 **$98.75\%$**），真正实现了近乎零感知的跨网状态迁移！
+
+而一旦把网卡降级为 $100\,\mathrm{Gbps}$（$12.5\,\mathrm{GB/s}$），单层传输时间飙升至 $3.2768\,\mathrm{ms} > 2.00\,\mathrm{ms}$，虽然逐层重叠依然把总耗时从 $422.14\,\mathrm{ms}$ 压低到了 $264.14\,\mathrm{ms}$（隐藏了 $158.00\,\mathrm{ms}$、隐藏率 $60.27\%$），但发送队列积压仍会暴露出高达 **$104.14\,\mathrm{ms}$** 的额外等待。这从第一性原理定量解释了为什么大规模生产级 PD 解耦集群必须标配 $200 \sim 400\,\mathrm{Gbps}$ 无损 RDMA 网络，并在调度层精细动态配比 P 节点与 D 节点的机器比例（P:D Ratio）以匹配业务的平均输入/输出长度比。
+
+::: {.callout-note collapse="true" title="停下来想一想：如果 P 节点用 TP=4 而 D 节点用 TP=8，跨网 KV 迁移时张量怎么对得上？（点击展开解析）"}
+这正是真实 PD 解耦引擎（如 DistServe、vLLM Nixl / Mooncake Transfer Engine）必须处理的**异构并行重排（Heterogeneous TP Resharding）**问题！以 `Llama-3-70B`（$H_{\mathrm{KV}} = 8$）为例，P 池 $\mathrm{TP} = 4$ 时每张 P 卡持有 $2$ 个 KV 头，而 D 池 $\mathrm{TP} = 8$ 时每张 D 卡只需 $1$ 个 KV 头。迁移时根本无需先汇整再分发，只需在控制面建立一对二的切片映射表：P 池的 GPU $k$ 直接通过 RDMA 把自己持有的第 $2k$ 号头定向写入 D 池 GPU $2k$ 的物理页，把第 $2k + 1$ 号头定向写入 D 池 GPU $2k + 1$ 的物理页即可，总传输字节数一比特都不多！
+:::
+
+---
+
+## 本章小结与下章导航 {#sec-ch16-summary}
+
+本章拆解了大规模推理集群中最具颠覆性的架构解耦革命。从混部架构在资源比、SLO 目标、批处理偏好与并行拓扑上的四重结构性错配出发，我们看清了 Chunked Prefill 作为单机权宜之计的重复读权代价，并沿着 DistServe、Splitwise 到 Mooncake 的演进路径完成了 P 池、D 池与全局 KV 池的职能分离。面对单个万字请求 $3.05\,\mathrm{GiB}$ 的跨网迁移质疑，我们借助 GPUDirect RDMA 零拷贝旁路与逐层算传重叠公式，用离散事件仿真证实了只要网络满足 $t_{\mathrm{comm}} \le t_{\mathrm{comp}}$，高达 $98.75\%$ 的跨网迁移延迟都将被计算流水线彻底隐身。
+
+截至目前，我们在第三篇（第 @sec-ch14 章至本章）讨论的仍是所有参数对每个词元全部激活的**稠密大语言模型**。可稠密架构存在一条令人窒息的缩放铁律：每将知识容量扩大 $10$ 倍，单词元计算量也必须暴涨 $10$ 倍。为了在不让单步算力失控的前提下迈向近万亿参数量级，现代前沿模型全面拥抱了稀疏条件计算——下一章，我们将步入第 @sec-ch17 章，深入剖析 **MoE 混合专家架构与专家并行（Expert Parallelism, EP）** 的物理反直觉规律与分布式路由引擎。
+
+---
+
+## 本章习题 {#sec-ch16-exercises}
+
+1. **★ 逐层算传重叠临界网卡带宽推导**：在 `Llama-3-70B`（$L = 80$ 层，$H_{\mathrm{KV}} = 8, d_h = 128$, FP16）处理 $10{,}000$ 词元长 Prompt、单层计算耗时 $t_{\mathrm{comp}} = 2.00\,\mathrm{ms}$ 的场景下，求恰好使暴露延迟压降至仅剩末层 $1$ 层的**临界单向网卡速率** $B_{\mathrm{crit}}$（分别用 $\mathrm{GB/s}$ 与 $\mathrm{Gbps}$ 表示）。若进一步对 KV Cache 启用第 @sec-ch11 章的 FP8 量化（体积减半），该临界网卡速率会降至多少？
+2. **★ 800 Gbps 网卡与更深模型（$L = 126$）的隐藏率验算**：若将第 @sec-ch16-experiments 节中的网卡升级为 $800\,\mathrm{Gbps}$（$100\,\mathrm{GB/s}$），求 `Llama-3-70B`（$10{,}000$ 词元，$t_{\mathrm{comp}} = 2.00\,\mathrm{ms}$）在串行阻塞与逐层算传重叠两种模式下的总耗时与暴露通信时间；如果模型换作 $126$ 层的 `Llama-3-405B` 且同样满足 $t_{\mathrm{comm}} \le t_{\mathrm{comp}}$，逐层重叠的最高理论通信隐藏率会提升至多少？
+3. **★★ Chunked Prefill 重复读权账本定量核算**：`Llama-3-70B`（FP16 总权重 $141.10\,\mathrm{GB}$）部署于单机 $\mathrm{TP} = 8$ H100 节点（假设每卡有效 HBM 读带宽为 $3.0\,\mathrm{TB/s}$）。请对比一口气处理 $10{,}000$ 词元 Prompt（读权 $1$ 次）与采用 $C = 512$ 分块预填充（切成 $\lceil 10{,}000 / 512 \rceil = 20$ 块，每块重读 $1$ 次权重）在纯静态权重读取上多消耗的最小时间开销，并解释为何随着前缀块累积，Chunked Prefill 还会引入额外的历史 KV 重复读流量。
+4. **★★ P:D 节点配比（Cluster Ratio）容量规划**：某线上客服摘要业务的平均输入长度为 $S = 8{,}000$ 词元、平均生成长度为 $T = 400$ 词元。单台 P 节点每秒可完成 $16{,}000$ 输入词元的 Prefill，单台 D 节点在满足 TPOT SLA 前提下每秒可稳定产出 $2{,}400$ 输出词元。现集群共采购 $32$ 台同构服务器，请计算最优的 P 节点数与 D 节点数配比，以最大化全集群端到端请求吞吐（QPS）。
+5. **★★★ 基于 Mooncake 全局池的直通路由收益分析**：假设某企业知识库问答服务中，有 $70\%$ 的用户请求命中长达 $20{,}000$ 词元的公共文档前缀（仅需追加 $500$ 词元的用户提问）。在传统单机本地前缀缓存与 Mooncake 全局池化 PD 解耦架构下，对比一个包含 $16$ 台 P 节点的集群在随机负载均衡下的缓存命中率与 P 节点总算力节省倍数，并分析当单条请求命中前缀后，经由 $400\,\mathrm{Gbps}$ 网络从主机 DRAM 池拉取 $20\mathrm{K}$ 前缀 KV 到 P/D 节点的耗时是否低于重新 Prefill 计算该前缀的耗时。
+
+---
+
+## 延伸阅读
+
+- **DistServe（PD 解耦奠基系统）**：@zhong2024distserve 系统化提出了 Goodput 导向的 Prefill 与 Decode 物理分离与独立并行度搜索算法。
+- **Splitwise（异构硬件解耦降本）**：@patel2024splitwise 深入分析了 PD 分离下的异构芯片匹配与不同网络介质下的 KV 传输延迟边界。
+- **Mooncake（KVCache 中心化架构）**：@qin2025mooncake 详述了 Kimi 线上大规模集群如何利用全局池化 DRAM/SSD 与预测性调度化解超长上下文的显存与算力潮汐冲击。

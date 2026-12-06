@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="496" viewBox="0 0 860 496" role="img" aria-label="因果掩码下连续切分与 Zig-Zag 条带切分负载均衡对比">
+  <title>因果掩码下连续切分与 Zig-Zag 条带切分负载均衡对比</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="858" height="494" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="34" class="title">因果掩码负载均衡（P=4，8 块切分）：连续切分（失衡 1.75x）vs Zig-Zag 对称切分（1.00x）</text>
+  <text x="28" y="54" class="subtitle">[解析估算] 仅下三角（Key &lt;= Query）有效计算；Zig-Zag 将头尾块配对 {r, 2P-1-r} 实现绝对均衡</text>
+  <rect x="26" y="72" width="396" height="402" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="40" y="94" class="label-bold" fill="#be123c">A. 朴素连续切分（Contiguous）</text>
+  <text x="40" y="112" class="mono" fill="#be123c">Max/Mean = 1.75x | Max/Min = 7.0x</text>
+  <text x="198.0" y="134.0" text-anchor="middle" class="label-muted">Key 块编号 (0 .. 7)</text>
+  <text x="107.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K0</text>
+  <text x="133.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K1</text>
+  <text x="159.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K2</text>
+  <text x="185.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K3</text>
+  <text x="211.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K4</text>
+  <text x="237.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K5</text>
+  <text x="263.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K6</text>
+  <text x="289.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K7</text>
+  <text x="84.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q0(G0)</text>
+  <rect x="95.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
+  <polygon points="95.0,159.0 95.0,183.0 119.0,183.0" fill="#dbeafe" stroke="none"/>
+  <rect x="121.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="147.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="173.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q1(G0)</text>
+  <rect x="95.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="121.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
+  <polygon points="121.0,185.0 121.0,209.0 145.0,209.0" fill="#dbeafe" stroke="none"/>
+  <rect x="147.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="173.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q2(G1)</text>
+  <rect x="95.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="121.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="147.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
+  <polygon points="147.0,211.0 147.0,235.0 171.0,235.0" fill="#dcfce7" stroke="none"/>
+  <rect x="173.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="199.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q3(G1)</text>
+  <rect x="95.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="121.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="147.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="173.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
+  <polygon points="173.0,237.0 173.0,261.0 197.0,261.0" fill="#dcfce7" stroke="none"/>
+  <rect x="199.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="225.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q4(G2)</text>
+  <rect x="95.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="121.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="147.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="173.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="199.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
+  <polygon points="199.0,263.0 199.0,287.0 223.0,287.0" fill="#fef3c7" stroke="none"/>
+  <rect x="225.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="251.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q5(G2)</text>
+  <rect x="95.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="121.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="147.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="173.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="199.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="225.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
+  <polygon points="225.0,289.0 225.0,313.0 249.0,313.0" fill="#fef3c7" stroke="none"/>
+  <rect x="251.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="277.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q6(G3)</text>
+  <rect x="95.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="121.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="147.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="173.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="199.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="225.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="251.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
+  <polygon points="251.0,315.0 251.0,339.0 275.0,339.0" fill="#ede9fe" stroke="none"/>
+  <rect x="277.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="84.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q7(G3)</text>
+  <rect x="95.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="121.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="147.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="173.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="199.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="225.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="251.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="277.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
+  <polygon points="277.0,341.0 277.0,365.0 301.0,365.0" fill="#ede9fe" stroke="none"/>
+  <text x="40" y="388.0" class="label-bold">各卡有效算子面积：</text>
+  <rect x="40" y="398.0" width="86" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.1"/>
+  <text x="83" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#1d4ed8">GPU 0</text>
+  <text x="83" y="430.0" text-anchor="middle" class="mono" font-size="10">2 格</text>
+  <rect x="133" y="398.0" width="86" height="40" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.1"/>
+  <text x="176" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#15803d">GPU 1</text>
+  <text x="176" y="430.0" text-anchor="middle" class="mono" font-size="10">6 格</text>
+  <rect x="226" y="398.0" width="86" height="40" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.1"/>
+  <text x="269" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#b45309">GPU 2</text>
+  <text x="269" y="430.0" text-anchor="middle" class="mono" font-size="10">10 格</text>
+  <rect x="319" y="398.0" width="86" height="40" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.1"/>
+  <text x="362" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#6d28d9">GPU 3</text>
+  <text x="362" y="430.0" text-anchor="middle" class="mono" font-size="10">14 格</text>
+  <rect x="438" y="72" width="396" height="402" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="452" y="94" class="label-bold" fill="#0f766e">B. Zig-Zag 条带对称切分（Striped）</text>
+  <text x="452" y="112" class="mono" fill="#0f766e">Max/Mean = 1.00x | Max/Min = 1.0x</text>
+  <text x="610.0" y="134.0" text-anchor="middle" class="label-muted">Key 块编号 (0 .. 7)</text>
+  <text x="519.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K0</text>
+  <text x="545.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K1</text>
+  <text x="571.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K2</text>
+  <text x="597.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K3</text>
+  <text x="623.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K4</text>
+  <text x="649.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K5</text>
+  <text x="675.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K6</text>
+  <text x="701.0" y="150.0" text-anchor="middle" class="mono" font-size="9.5" fill="#475569">K7</text>
+  <text x="496.0" y="176.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q0(G0)</text>
+  <rect x="507.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
+  <polygon points="507.0,159.0 507.0,183.0 531.0,183.0" fill="#dbeafe" stroke="none"/>
+  <rect x="533.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="559.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="585.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="159.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="202.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q1(G1)</text>
+  <rect x="507.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="533.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
+  <polygon points="533.0,185.0 533.0,209.0 557.0,209.0" fill="#dcfce7" stroke="none"/>
+  <rect x="559.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="585.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="185.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="228.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q2(G2)</text>
+  <rect x="507.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="533.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="559.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
+  <polygon points="559.0,211.0 559.0,235.0 583.0,235.0" fill="#fef3c7" stroke="none"/>
+  <rect x="585.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="611.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="211.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="254.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q3(G3)</text>
+  <rect x="507.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="533.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="559.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="585.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
+  <polygon points="585.0,237.0 585.0,261.0 609.0,261.0" fill="#ede9fe" stroke="none"/>
+  <rect x="611.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="637.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="237.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="280.0" text-anchor="end" class="mono" font-size="10" fill="#6d28d9">Q4(G3)</text>
+  <rect x="507.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="533.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="559.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="585.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.0"/>
+  <rect x="611.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#6d28d9" stroke-width="1.0"/>
+  <polygon points="611.0,263.0 611.0,287.0 635.0,287.0" fill="#ede9fe" stroke="none"/>
+  <rect x="637.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="663.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="263.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="306.0" text-anchor="end" class="mono" font-size="10" fill="#b45309">Q5(G2)</text>
+  <rect x="507.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="533.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="559.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="585.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="611.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.0"/>
+  <rect x="637.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#b45309" stroke-width="1.0"/>
+  <polygon points="637.0,289.0 637.0,313.0 661.0,313.0" fill="#fef3c7" stroke="none"/>
+  <rect x="663.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <rect x="689.0" y="289.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="332.0" text-anchor="end" class="mono" font-size="10" fill="#15803d">Q6(G1)</text>
+  <rect x="507.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="533.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="559.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="585.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="611.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="637.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#dcfce7" stroke="#15803d" stroke-width="1.0"/>
+  <rect x="663.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#15803d" stroke-width="1.0"/>
+  <polygon points="663.0,315.0 663.0,339.0 687.0,339.0" fill="#dcfce7" stroke="none"/>
+  <rect x="689.0" y="315.0" width="24.0" height="24.0" rx="2" fill="#f1f5f9" stroke="#e2e8f0" stroke-width="0.8"/>
+  <text x="496.0" y="358.0" text-anchor="end" class="mono" font-size="10" fill="#1d4ed8">Q7(G0)</text>
+  <rect x="507.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="533.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="559.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="585.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="611.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="637.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="663.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.0"/>
+  <rect x="689.0" y="341.0" width="24.0" height="24.0" rx="2" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.0"/>
+  <polygon points="689.0,341.0 689.0,365.0 713.0,365.0" fill="#dbeafe" stroke="none"/>
+  <text x="452" y="388.0" class="label-bold">各卡有效算子面积：</text>
+  <rect x="452" y="398.0" width="86" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.1"/>
+  <text x="495" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#1d4ed8">GPU 0</text>
+  <text x="495" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
+  <rect x="545" y="398.0" width="86" height="40" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.1"/>
+  <text x="588" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#15803d">GPU 1</text>
+  <text x="588" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
+  <rect x="638" y="398.0" width="86" height="40" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.1"/>
+  <text x="681" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#b45309">GPU 2</text>
+  <text x="681" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
+  <rect x="731" y="398.0" width="86" height="40" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.1"/>
+  <text x="774" y="414.0" text-anchor="middle" class="mono" font-size="10" fill="#6d28d9">GPU 3</text>
+  <text x="774" y="430.0" text-anchor="middle" class="mono" font-size="10">8 格</text>
+</svg>

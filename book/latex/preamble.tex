@@ -1,0 +1,39 @@
+% 出版级中文印刷 PDF 导言区配置 (ctexbook + XeLaTeX)
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+% 学术蓝与印刷灰度兼容色调
+\definecolor{techblue}{HTML}{1D4ED8}
+\definecolor{techbluelight}{HTML}{EFF6FF}
+\definecolor{bordergray}{HTML}{D1D5DB}
+\definecolor{boxbg}{HTML}{F9FAFB}
+
+% 排版行距与段落留白
+\linespread{1.32}
+\setlength{\parskip}{0.42em}
+\raggedbottom
+
+% 允许长公式在多页间自然分页，防止大片空白
+\allowdisplaybreaks[3]
+
+% 出版规范：统一全书表格字号，禁止使用 \resizebox 强行缩放表格
+\AtBeginEnvironment{tabular}{\small}
+\AtBeginEnvironment{longtable}{\small}
+
+% 章节页眉页脚
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\small\leftmark}
+\fancyhead[RO]{\small\rightmark}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}
+  \fancyfoot[C]{\small\thepage}
+}

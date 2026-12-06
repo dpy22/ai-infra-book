@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="440" viewBox="0 0 780 440" role="img" aria-label="GPU 存储层次金字塔与数量级对照">
+  <title>GPU 存储层次金字塔与数量级对照</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+    <pattern id="tierHatch1" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#eff6ff"/>
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#bfdbfe" stroke-width="1.5"/>
+    </pattern>
+    <pattern id="tierHatch2" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#f8fafc"/>
+      <circle cx="4" cy="4" r="1.2" fill="#cbd5e1"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="778" height="438" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="32" y="34" class="title">现代数据中心 GPU（以 H100 SXM5 为例）存储层次金字塔</text>
+  <text x="32" y="54" class="subtitle">越靠近 Tensor Core 容量越小、带宽越高、访问延迟越低；模型权重与 KV Cache 驻留于片外 HBM</text>
+  <text x="532" y="76" class="label-bold">关键量级（容量 / 带宽 / 延迟）</text>
+  <polygon points="197.0,84 383.0,84 398.0,142 182.0,142" fill="#1e3a8a" stroke="#1e293b" stroke-width="1.3"/>
+  <text x="290" y="108" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">寄存器文件 (Register File)</text>
+  <text x="290" y="128" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#ffffff">每 SM 256 KiB（全卡 ~33 MiB）</text>
+  <line x1="402.0" y1="113.0" x2="524" y2="113.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="532" y="108" class="label-bold">&gt; 100 TB/s（片上极速）</text>
+  <text x="532" y="127" class="label-muted">延迟：~1 周期</text>
+  <polygon points="168.0,150 412.0,150 424.0,208 156.0,208" fill="#1d4ed8" stroke="#1e293b" stroke-width="1.3"/>
+  <text x="290" y="174" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">共享内存 / L1 SRAM</text>
+  <text x="290" y="194" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#ffffff">每 SM 228 KiB（全卡 ~30 MiB）</text>
+  <line x1="428.0" y1="179.0" x2="524" y2="179.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="532" y="174" class="label-bold">~33 TB/s（片上分块缓冲）</text>
+  <text x="532" y="193" class="label-muted">延迟：~20–30 周期</text>
+  <polygon points="142.0,216 438.0,216 450.0,274 130.0,274" fill="#93c5fd" stroke="#1e293b" stroke-width="1.3"/>
+  <text x="290" y="240" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">片上 L2 缓存 (L2 Cache)</text>
+  <text x="290" y="260" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#0f172a">50 MiB（全卡 SM 共享）</text>
+  <line x1="454.0" y1="245.0" x2="524" y2="245.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="532" y="240" class="label-bold">~12 TB/s</text>
+  <text x="532" y="259" class="label-muted">延迟：~200 周期</text>
+  <polygon points="116.0,282 464.0,282 476.0,340 104.0,340" fill="url(#tierHatch1)" stroke="#1e293b" stroke-width="1.3"/>
+  <text x="290" y="306" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">高带宽显存 (HBM3 / GDDR)</text>
+  <text x="290" y="326" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#0f172a">80 GiB（4070 Laptop 为 8 GiB）</text>
+  <line x1="480.0" y1="311.0" x2="524" y2="311.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="532" y="306" class="label-bold">3.35 TB/s（4070 为 256 GB/s）</text>
+  <text x="532" y="325" class="label-muted">延迟：~400–600 周期</text>
+  <polygon points="90.0,348 490.0,348 502.0,406 78.0,406" fill="url(#tierHatch2)" stroke="#1e293b" stroke-width="1.3"/>
+  <text x="290" y="372" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="12.5" font-weight="700" fill="#0f172a">主机内存 (CPU DRAM via PCIe)</text>
+  <text x="290" y="392" text-anchor="middle" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.5" fill="#0f172a">512 GiB – 2 TiB</text>
+  <line x1="506.0" y1="377.0" x2="524" y2="377.0" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,2"/>
+  <text x="532" y="372" class="label-bold">~64 GB/s（PCIe 5.0 x16 单向）</text>
+  <text x="532" y="391" class="label-muted">延迟：&gt; 2,000 周期</text>
+  <line x1="26" y1="96" x2="26" y2="394" stroke="#1e293b" stroke-width="1.5"/>
+  <polygon points="26,88 21,99 31,99" fill="#1e293b"/>
+  <polygon points="26,402 21,391 31,391" fill="#1e293b"/>
+  <text x="36" y="104" class="label-bold">更快</text>
+  <text x="36" y="120" class="label-muted">更小</text>
+  <text x="36" y="382" class="label-bold">更大</text>
+  <text x="36" y="398" class="label-muted">更慢</text>
+  <text x="32" y="424" class="label-muted">注：片上 SRAM 与片外 HBM 之间存在约 10 倍带宽落差；第 8 章 FlashAttention 即通过片上 SRAM 分块绕开 HBM 往返。</text>
+</svg>

@@ -1,0 +1,233 @@
+# IO 感知算子革命：FlashAttention 与 FlashDecoding {#sec-ch08}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已掌握第 @sec-ch02 章的缩放点积因果注意力公式，以及第 @sec-ch03 章的 GPU 存储层次金字塔（片上 SRAM 与片外 HBM 之间悬殊的带宽与容量落差）。
+
+在前两章中，我们分别从请求调度与显存分页的角度把单卡高并发框架搭了起来。然而，一旦把目光聚焦到 Transformer 内部最核心的数学引擎——自注意力算子，一场触目惊心的性能危机立刻浮出水面：为什么标准注意力公式写起来不过寥寥三行，可输入序列一拉长到 $16\mathrm{K}$ 或 $32\mathrm{K}$，它就会瞬间吃掉上百 GiB 显存并把算力高达近千 TFLOPS 的 H100 拖成蜗牛？为了计算需要“全局最大值与全局指数和”的 Softmax，我们真的必须先把整张 $S \times S$ 巨型打分矩阵完整算出来、落盘存进慢速 HBM 吗？更进一步，到了单请求超长上下文 Decode 阶段，Query 长度萎缩为 $1$，为什么连大名鼎鼎的 FlashAttention 都会遭遇超过九成流处理器闲置的尴尬？学完本章后，你将能亲手推演分块 Online Softmax 的精确重缩放恒等式、理解 FlashAttention 一到三代的 IO 感知融合演进，并掌握 FlashDecoding Split-K 破解长上下文解码并行瓶颈的底层机理。
+:::
+
+如果让一位刚学完第 @sec-ch02 章的工程师用 PyTorch 直接实现多头自注意力，他几乎会毫不犹豫地写下这三行与教科书一字不差的代码：`S = (Q @ K.T) / sqrt(d_h)`、`P = softmax(S + M)`、`O = P @ V`。当序列长度 $S = 512$ 时，这段代码跑得飞快，一切岁月静好。
+
+可一旦业务方要求支持 $16{,}384$ 甚至 $32{,}768$ 词元的长文档分析，灾难便以最猝不及防的方式降临了：显存瞬间爆红 OOM；即便强行把批次降到 $1$ 勉强塞进去，打开性能剖析器也会看到一个荒谬的画面——GPU 上昂贵的 Tensor Core 几乎没干多少活，绝大部分时间全花在了**把巨大的中间矩阵在片外 HBM 与芯片核心之间反复搬进搬出**。问题的根源不在于浮点运算次数（FLOPs），而在于朴素实现彻底无视了第 @sec-ch03 章反复强调的那条硬件铁律：**片上 SRAM 与片外 HBM 之间存在约 $10$ 倍的带宽鸿沟**。
+
+---
+
+## 标准注意力的 HBM 访存瓶颈与 $O(S^2)$ 显存爆炸 {#sec-ch08-hbm-bottleneck}
+
+回看第 @sec-ch03 章的 GPU 存储金字塔（@fig-ch03-memory-hierarchy）：在 NVIDIA H100 SXM5 上，片外 HBM3 容量高达 $80\,\mathrm{GiB}$，但带宽只有 $3.35\,\mathrm{TB/s}$；而在芯片内部紧贴 Tensor Core 的片上共享内存（SRAM / Shared Memory），虽然每个流处理器（SM）仅仅只有 $228\,\mathrm{KiB}$（全卡合计约 $30\,\mathrm{MiB}$），其聚合访问带宽却高达惊人的 **$\sim 33\,\mathrm{TB/s}$**，延迟更低了整整一个数量级。
+
+现在，让我们戴上“IO 感知”的透视镜，逐字节追踪标准非融合自注意力在 HBM 与计算核心之间的每一次数据往返。对单个注意力头而言，输入矩阵 $Q, K, V \in \mathbb{R}^{S \times d_h}$，输出矩阵 $O \in \mathbb{R}^{S \times d_h}$，而中间打分矩阵 $S$ 与概率矩阵 $P$ 的尺寸均高达 **$S \times S$**。在不做算子融合的传统三核执行路径下，第一个内核为了计算矩阵乘法 $S = Q K^\top / \sqrt{d_h}$，必须从 HBM 读入 $Q$ 和 $K$（共 $2 S d_h$ 元素），算出整张 $S \times S$ 打分矩阵后再**被迫写回片外 HBM**（写入 $S^2$ 元素）。紧接着，第二个内核为了执行因果掩码与行级 Softmax（$P = \mathrm{softmax}(S + M)$），又不得不把刚刚写进去的整张 $S$ 从 HBM 完整读回芯片（读入 $S^2$ 元素），逐行归一化后再把整张 $S \times S$ 概率矩阵 $P$ **再次写回片外 HBM**（写入 $S^2$ 元素）。最后，第三个内核在计算加权求和 $O = P V$ 时，还得第三次从 HBM 把整张 $P$ 读回芯片（读入 $S^2$ 元素），连同 $V$（$S d_h$ 元素）一起相乘，才终于把输出 $O$ 写回 HBM（$S d_h$ 元素）。
+
+把三步加总，哪怕暂且忽略 PyTorch 在 Softmax 内部为了防溢出把 FP16 升精度到 FP32（字节翻倍）以及额外读取掩码矩阵 $M$ 的开销，仅单头最保守的 FP16 读写总量就高达：
+
+$$
+\mathrm{IO}_{\mathrm{std}} = 2 \cdot H_Q \cdot \left(4 S d_h + 4 S^2\right) \text{ Bytes}
+$$ {#eq-ch08-std-io}
+
+当 $S \gg d_h$（例如 $S = 16{,}384$ 而 $d_h = 128$）时，二次项 $4 S^2$ 彻底碾压线性项 $4 S d_h$——整条注意力的 HBM 访存量与显存占用双双按 **$O(S^2)$** 疯狂爆炸！拿全书工业标本 `Llama-3-70B`（$H_Q = 64, d_h = 128$，FP16）算一笔直观的账：在 $S = 16{,}384$ 时，仅仅是一张 $S \times S$ 中间矩阵（还没算同时驻留的 $P$ 与掩码）就要吞掉 $64 \times 16{,}384^2 \times 2\,\mathrm{B} = \mathbf{32.0\,\mathrm{GiB}}$ 显存；到了 $S = 32{,}768$，单张中间矩阵直接暴涨至 **$128.0\,\mathrm{GiB}$**，连单张 $80\,\mathrm{GiB}$ H100 什么权重都不装都会原地 OOM！与此同时，Softmax 这种逐元素指数归一化算子的算术强度极低（读一个数、做一次指数加除、写一个数），在慢速 HBM 通道上彻底卡死，成为拖垮长上下文 Prefill 速度的最大元凶。
+
+---
+
+## 从三遍 Safe Softmax 到分块 Online Softmax {#sec-ch08-online-softmax}
+
+既然把 $S \times S$ 写回 HBM 是一切罪恶的根源，最直觉的破局想法脱口而出：**能不能把 $Q K^\top$、Softmax 与 $P V$ 融合成同一个 GPU 内核，把输入切成适合塞进片上 $228\,\mathrm{KiB}$ SRAM 的小块（Tile），在片上算完一块立刻丢弃中间打分，永远不让 $S$ 和 $P$ 落盘到 HBM？**
+
+想法听起来无懈可击，但动手写公式的那一刻，几乎所有人都会被一道顽固的数学暗礁拦住去路——**Softmax 的行级全局耦合性**。
+
+回忆第 @sec-ch02 章，为了防止浮点数 `exp(x)` 在面对较大打分时上溢为 `inf`（例如 FP16 最大值仅 $65{,}504$，只要 $x > 11.1$ 就会直接溢出），工程中永远使用数值稳定的**安全 Softmax（Safe Softmax）**：对整行向量 $\mathbf{x} = [x_1, \dots, x_S]$，先求全局最大值 $m = \max_{1 \le j \le S} x_j$，再算归一化分母 $\ell = \sum_{j=1}^{S} e^{x_j - m}$，最后输出 $p_j = e^{x_j - m} / \ell$。
+
+矛盾就出在这里：在看完一整行全部 $S$ 个打分之前，你既不知道真正的全局最大值 $m$，也不知道真正的全局分母 $\ell$！那我们怎么可能只看前面一小块 $K_1, V_1$ 就顺手把注意力输出给累加出来呢？
+
+2018 年，NVIDIA 工程师 Maxim Milakov 与 Natalia Gimelshein 提出的 **Online Softmax**（@milakov2018onlinesoftmax）用一条极其优美的代数恒等式彻底打通了任督二脉。它的核心洞察非常简单：**我们不需要一开始就猜对全局最大值！先用当前已经看过的局部最大值 $m_{\mathrm{old}}$ 暂算一份“临时指数和”与“临时加权输出”；等读进下一块新数据、发现更大的新最大值 $m_{\mathrm{new}}$ 时，只需给之前的所有历史累加值乘上一个轻巧的修正系数 $\alpha = e^{m_{\mathrm{old}} - m_{\mathrm{new}}} \le 1$，就能把它精确无损地“重缩放（Rescaling）”到全新的基准之上！**
+
+让我们严格写出这条分块递推公式。设当前行已经处理完前 $j-1$ 个块，片上寄存器里仅保存着三个轻巧的运行状态：历史局部最大值 $m_{\mathrm{old}}$、历史局部指数和 $\ell_{\mathrm{old}}$，以及**尚未除以最终分母的未归一化输出累加向量** $\tilde{\mathbf{o}}_{\mathrm{old}}$。现在从 HBM 读入第 $j$ 个 Key/Value 块（$K_j, V_j$），算出本块内的局部打分向量 $\mathbf{s}_j$ 后，仅需四行代数更新：
+
+$$
+\begin{aligned}
+m_{\mathrm{tile}} &= \max(\mathbf{s}_j), \qquad
+m_{\mathrm{new}} = \max\!\left(m_{\mathrm{old}},\; m_{\mathrm{tile}}\right), \\
+\alpha &= e^{m_{\mathrm{old}} - m_{\mathrm{new}}}, \qquad
+\tilde{\mathbf{p}}_j = e^{\mathbf{s}_j - m_{\mathrm{new}}}, \\
+\ell_{\mathrm{new}} &= \alpha \cdot \ell_{\mathrm{old}} + \sum \tilde{\mathbf{p}}_j, \\
+\tilde{\mathbf{o}}_{\mathrm{new}} &= \alpha \cdot \tilde{\mathbf{o}}_{\mathrm{old}} + \tilde{\mathbf{p}}_j V_j
+\end{aligned}
+$$ {#eq-ch08-online-softmax}
+
+请用一秒钟核验最后两行的代数魔术：历史项 $\ell_{\mathrm{old}} = \sum_{k < \text{tile}} e^{s_k - m_{\mathrm{old}}}$ 乘以 $\alpha = e^{m_{\mathrm{old}} - m_{\mathrm{new}}}$ 后，指数上的 $m_{\mathrm{old}}$ 恰好严丝合缝地抵消，瞬间变成 $\sum_{k < \text{tile}} e^{s_k - m_{\mathrm{new}}}$！同理，未归一化输出 $\tilde{\mathbf{o}}_{\mathrm{old}}$ 乘以同一个标量 $\alpha$ 后，全部历史值向量 $V_k$ 的分子权重也同步切换到了新基准 $m_{\mathrm{new}}$。等所有块全部扫完后，在循环最末尾仅仅执行**唯一一次除法** $\mathbf{o} = \tilde{\mathbf{o}}_{\mathrm{final}} / \ell_{\mathrm{final}}$，得到的结果在实数域上与标准全局注意力**严格 $100\%$ 数学等价**，却完全不需要回过头重读任何一个已经扫过的块！
+
+::: {.callout-note title="动手算一算：4 元素分块 Online Softmax 的精确重缩放"}
+为了亲手摸透 @eq-ch08-online-softmax，假设某一行待归一化的 4 个注意力打分为 $\mathbf{s} = [1.0,\; 3.0,\; 2.0,\; 4.0]$，我们规定片上缓冲每次只能装 $2$ 个数，将其切为块 0 $[1.0, 3.0]$ 与块 1 $[2.0, 4.0]$ 分两步在线算完：
+
+1. 先处理块 0（$[1.0, 3.0]$）：当前尚无历史，直接取本块最大值 $m_0 = 3.0$，算出本块未归一化指数 $[e^{1-3}, e^{3-3}] = [e^{-2}, 1] \approx [0.135335, 1.000000]$，累计分母 $\ell_0 = 0.135335 + 1.000000 = \mathbf{1.135335}$。
+2. 再处理块 1（$[2.0, 4.0]$）：读入新块，发现本块最大值 $m_{\mathrm{tile}} = 4.0 > m_0$，于是更新全局最大值 $m_1 = \max(3.0, 4.0) = \mathbf{4.0}$，算出历史修正系数 $\alpha = e^{3.0 - 4.0} = e^{-1} \approx \mathbf{0.367879}$；接着计算块 1 相对新最大值的指数 $[e^{2-4}, e^{4-4}] = [e^{-2}, 1] \approx [0.135335, 1.000000]$，其和为 $1.135335$；最后重缩放合并分母 $\ell_1 = \alpha \cdot \ell_0 + 1.135335 = 0.367879 \times 1.135335 + 1.135335 = 0.417667 + 1.135335 = \mathbf{1.553002}$。
+3. 最后对比全局标准 Safe Softmax：一步算出 $m = 4.0$，全局分母为 $e^{-3} + e^{-1} + e^{-2} + e^{0} = 0.049787 + 0.367879 + 0.135335 + 1.000000 = \mathbf{1.553002}$，四个概率依次为 $[0.032059,\; 0.236883,\; 0.087144,\; 0.643914]$——小数点后六位严丝合缝，丝毫不差！
+:::
+
+::: {.callout-tip title="核心直觉：一边登顶一边重新校准的海拔计"}
+Online Softmax 就像一位沿途记录沿线山峰相对高度的测量员：在走完前半程时，他以为遇到的最高峰是 $3{,}000$ 米，于是把前半程每座山都按距离 $3{,}000$ 米的落差记进了账本；当后半程突然出现一座 $4{,}000$ 米的新高峰时，他完全不必掉头把前半程重新爬一遍，只需要把账本里前半程的总账整体乘以一个统一的折算比例 $e^{(3000-4000)/1000}$，整本测量记录瞬间就严丝合缝地对齐到了新主峰基准上。
+:::
+
+---
+
+## FlashAttention 算子融合、SRAM 分块与三代演进 {#sec-ch08-flash-attention}
+
+2022 年，斯坦福大学博士生 Tri Dao 等人在 NeurIPS 发表了震动深度学习系统界的 **FlashAttention**（@dao2022flashattention），将 Online Softmax 与经典的矩阵**分块计算（Tiling）**无缝合体，彻底终结了标准注意力统治五年的 $O(S^2)$ 访存噩梦。
+
+### 片上分块数据流与 HBM 访存锐减
+
+FlashAttention 的执行策略干净得像一件精密的瑞士钟表。我们把长度为 $S$ 的查询矩阵 $Q$ 沿行切分为 $T_r = \lceil S / B_r \rceil$ 个行块 $Q_i \in \mathbb{R}^{B_r \times d_h}$，把键值矩阵 $K, V$ 同样切分为 $T_c = \lceil S / B_c \rceil$ 个列块 $K_j, V_j \in \mathbb{R}^{B_c \times d_h}$。块大小 $B_r, B_c$（例如在 H100 上典型取 $B_r = 128, B_c = 64$）经过精心计算，确保单个 $Q_i$ 块、一对 $K_j, V_j$ 块、局部打分块 $S_{ij} \in \mathbb{R}^{B_r \times B_c}$ 以及输出累加块 $\tilde{O}_i \in \mathbb{R}^{B_r \times d_h}$ **全部稳稳装进单个 SM 的 $228\,\mathrm{KiB}$ 片上高速 SRAM 与寄存器文件中**。
+
+以改进后的 FlashAttention-2 循环次序为例：GPU 将不同的查询块 $Q_i$ 分配给不同的线程块（Thread Block）完全并行处理。每个线程块只需从 HBM **一次性加载**自己负责的 $Q_i$ 进片上寄存器，随后在内层循环中流式遍历所需的键值块 $K_j, V_j$——在芯片内部以 $33\,\mathrm{TB/s}$ 的极速依次完成小矩阵乘 $S_{ij} = Q_i K_j^\top / \sqrt{d_h}$、因果掩码屏蔽、Online Softmax 重缩放与 $\tilde{O}_i$ 累加更新。更棒的是，在因果自注意力中，凡是整块位于对角线右上方（$c_{\mathrm{start}} > r_{\mathrm{end}} - 1$）的未来键值块**连读都不用从 HBM 读，直接整块跳过**，顺手又砍掉了将近一半的无用访存与浮点运算！直到内层循环全部结束，线程块才执行一次归一化除法 $O_i = \tilde{O}_i / \ell_i$，把最终结果 $O_i$ **一次性写回 HBM**。整个生命周期中，那张令人生畏的 $S \times S$ 矩阵 $S$ 与 $P$ 从未在 HBM 里诞生过哪怕一个字节！
+
+![标准注意力与 FlashAttention 片外 HBM 与片上 SRAM 访存路径对比](../assets/figures/ch08-flash-attention-memory-path.svg){#fig-ch08-memory-path}
+
+<span class="evidence-tag">[解析估算]</span> 对照 @fig-ch08-memory-path，我们用 `scripts/m2_serving_kernels_sim.py` 对 `Llama-3-70B` 单层（$H_Q = 64, d_h = 128$，FP16 因果注意力，取 $B_r = 128$）在不同上下文长度下的标准注意力与 FlashAttention-2 单层 HBM 读写流量与峰值中间矩阵显存做了精确核算，结果见 @tbl-ch08-hbm-io。
+
+| 序列长度 $S$ | 标准注意力单张 $S\times S$ 显存 | 标准注意力 HBM 总流量 | FlashAttention-2 HBM 总流量 | 单头 FP16 流量缩减 | 额外中间显存占用 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| **$1{,}024$** | $0.12\,\mathrm{GiB}$ | $0.60\,\mathrm{GB}$ | $0.18\,\mathrm{GB}$ | $3.27\times$ | $0.12\,\mathrm{GiB} \to \mathbf{0}$ |
+| **$4{,}096$** | $2.00\,\mathrm{GiB}$ | $8.86\,\mathrm{GB}$ | $2.35\,\mathrm{GB}$ | $3.77\times$ | $2.00\,\mathrm{GiB} \to \mathbf{0}$ |
+| **$16{,}384$** | **$32.00\,\mathrm{GiB}$** | **$138.51\,\mathrm{GB}$** | **$35.17\,\mathrm{GB}$** | **$3.94\times$** | **$32.00\,\mathrm{GiB} \to \mathbf{0}$** |
+| **$32{,}768$** | **$128.00\,\mathrm{GiB}$ (OOM)** | **$551.90\,\mathrm{GB}$** | **$139.05\,\mathrm{GB}$** | **$3.97\times$** | **$128.00\,\mathrm{GiB} \to \mathbf{0}$** |
+
+: `Llama-3-70B` 单层（$H_Q=64, d_h=128$, FP16 因果注意力，$B_r=128$）HBM 流量与中间显存对比（`scripts/m2_serving_kernels_sim.py`） {#tbl-ch08-hbm-io}
+
+请细看 @tbl-ch08-hbm-io 背后精确的代数规律：在纯 FP16 核算下，由于 FlashAttention-2 每个 $Q$ 块需流式扫读因果前缀的 $K, V$ 块，总流量按 $\Theta\!\left(S^2 d_h / B_r\right)$ 缩放（当 $B_r = d_h = 128$ 且因果跳过上半三角时，单头 HBM 流量从标准注意力的 $4 S^2$ 骤降至约 $1.0 S^2$，即表中的近 $4\times$）；如果在真实 PyTorch Eager 中计入 FP32 升精度 Softmax 与显式掩码矩阵读写，以及在 GQA（$H_Q = 64, H_{\mathrm{KV}} = 8$）中多组 Query 头共享 L2 缓存里的同一份 $K, V$，实际片外 HBM 流量缩减更可达 **$6 \sim 10\times$ 以上**！而最具颠覆意义的，莫过于最后一列：**$O(S^2)$ 的峰值中间显存被彻底削成 $O(1)$ 零额外占用**，正是这一点，才让今天 $32\mathrm{K}$、$128\mathrm{K}$ 乃至百万级上下文大模型在物理上成为可能。
+
+::: {.callout-warning title="常见误区：以为 FlashAttention 是“近似注意力”，或者靠减少浮点计算量来提速"}
+这是初学者最常踩中的两大概念误区。第一，FlashAttention 是**严格无损的精确注意力（Exact Attention）**——它与标准注意力在数学公式上完全恒等，绝不丢弃任何历史词元、也不引入任何低秩或稀疏近似误差（后文 `[数值验证]` 将给出 $10^{-16}$ 级别的严格误差检验）。第二，FlashAttention 并没有减少哪怕一次有效浮点乘加（因果跳过掩码零块除外，甚至在反向传播中还主动用重算换显存）；它之所以能把长序列注意力提速 $2 \sim 4$ 倍，靠的是**把瓶颈从慢速 HBM 访存搬回了高速片上 SRAM 与 Tensor Core**，彻底扭转了该算子的 Roofline 落点！
+:::
+
+### 从 FlashAttention-1 到 FlashAttention-2 与 FlashAttention-3 的三代演进
+
+算子工程从来不是一蹴而就的。从 2022 年到 2024 年，FlashAttention 经历了三次标志性的架构跃迁，每一次都紧贴着最新一代 GPU 的微观硬件脉搏。
+
+初代 **FlashAttention-1**（@dao2022flashattention）虽然历史性地消灭了 $O(S^2)$ 显存占用，但它在循环顺序上把 $K, V$ 放在外层循环、把 $Q, O$ 放在内层循环——这意味着每扫完一块 $K_j, V_j$，线程块就必须把半成品输出 $O_i$ 写回 HBM 一次、下一轮再重新读回来重缩放，白白增加了不少 HBM 往返；同时它仅在批次与注意力头维度 $(B, H)$ 上并行，在短批次长序列时容易让大量 SM 空转，在 A100 上仅发挥了理论 FP16 峰值算力的约 $25\% \sim 40\%$。
+
+2023 年的 **FlashAttention-2**（@dao2023flashattention2）做出了三项拍案叫绝的底层手术：第一，**彻底反转内外循环**（外层并行遍历 $Q_i$、内层流式读取 $K_j, V_j$），让 $O_i$ 死死锁在片上寄存器中直到全行算完才写回 HBM 一次，同时推迟除法至循环结束以大幅削减非矩阵乘法的标量重缩放开销；第二，**在序列长度维度 $S$ 上切分线程块并行**，即便 $B = 1$ 的超长文档 Prefill 也能瞬间填满所有 SM；第三，**优化线程块内部的 Warp 分工（Split-Q 替代 Split-K）**，让 4 个或 8 个 Warp 各自独立负责 $Q_i$ 的不同子行，彻底消除了 Warp 之间通过共享内存同步规约中间结果的昂贵通信，使硬件 Tensor Core 利用率一举跃升至 $50\% \sim 73\%$。
+
+到了 2024 年，面向 NVIDIA Hopper 架构（H100）的 **FlashAttention-3**（@shah2024flashattention3）则把硬件协同推向了艺术高度。H100 引入了两项全新的异步硬件引擎——专职后台零占用搬运多维张量块的 **TMA（Tensor Memory Accelerator）**，以及支持异步矩阵乘累加的 **WGMMA（Warpgroup Matrix Multiply-Accumulate）**。FlashAttention-3 借此实施了**生产者—消费者 Warp 专门化（Warp Specialization）**与乒乓流水线调度：一部分 Warp 专职驱动 TMA 异步预取下一块 $K_{j+1}, V_{j+1}$，另一部分计算 Warp 则把**当前块的 Softmax 指数运算（运行在特殊函数单元 SFU 上）与下一块的 Tensor Core 矩阵乘法完全重叠并行**，同时结合块级非相干处理支持原生 FP8 精度，在 H100 上将 FP16 利用率推高至 $75\%$ 以上（约 $740\text{ TFLOPS}$），FP8 算力更是突破 $1.2\text{ PFLOPS}$！
+
+---
+
+## 长上下文 Decode 并行困境与 FlashDecoding Split-K 破局 {#sec-ch08-flash-decoding}
+
+经过三代演化，FlashAttention 在 **Prefill 阶段** 已经把 H100 的每一寸硅片压榨到了极致。然而，一旦请求转入 **Decode 阶段**，且面对的是 $32\mathrm{K}$ 甚至 $128\mathrm{K}$ 的超长上下文与较小并发批大小（例如 $B = 1 \sim 4$），工程师们惊愕地发现：**标准 FlashAttention-2 的实际显存带宽利用率竟然暴跌到了个位数！**
+
+为什么在 Prefill 阶段威风八面的 FlashAttention-2，到了长上下文 Decode 突然失灵了？请用第 @sec-ch03 章的 SM 并行度直觉算一道极简的乘法！
+
+回顾刚才 FlashAttention-2 的线程块分配规则：它在批次维度 $B$、注意力头维度 $H$ 以及 **Query 序列块维度 $\lceil S_q / B_r \rceil$** 三个维度上切分任务并派发到 GPU 的所有 SM 上。在 Prefill 阶段，$S_q = 16{,}384$，光 Query 维度就能切出 $128$ 个块，轻轻松松派发出成千上万个线程块喂饱 H100 的全部 $132$ 个 SM。可一旦进入 Decode 阶段，每条请求每步只送进最新生成的 **$1$ 个词元**，于是 Query 序列块数瞬间坍缩为 $\lceil 1 / B_r \rceil = \mathbf{1}$！
+
+此时，整张 GPU 启动的线程块总数就只剩下 $B \times H$。对于单条长上下文请求（$B = 1$）：哪怕按全部查询头并行（`Llama-3-70B` 的 $H_Q = 64$），也只启动了 $64$ 个线程块，H100 上超过一半的 SM（$68$ 个）在原地发呆；更致命的是，现代 GQA 引擎为了复用 KV 显存读取，常把同组的 $8$ 个 Query 头合并进同一个线程块处理，此时并行维度退化为键值头数 **$H_{\mathrm{KV}} = 8$**！整张拥有 $132$ 个 SM、$3.35\,\mathrm{TB/s}$ 超高带宽的 H100 上，竟然只有区区 **$8$ 个 SM** 在干活——SM 利用率惨跌至 $8 / 132 = \mathbf{6.1\%}$，这 $8$ 个苦命的 SM 不得不独自串联扫完长达 $128{,}000$ 词元的巨型 KV Cache，而其余 $124$ 个 SM 全都在原地闲置空转！
+
+2023 年底，Tri Dao 团队顺势推出了专为长上下文解码而生的 **FlashDecoding**（@dao2024flashdecoding），破局思路堪称四两拨千斤：**既然 Query 维度已经缩到 $1$ 切无可切，那就沿着超长的 Key/Value 历史序列维度 $S_{\mathrm{kv}}$ 做并行切分（Split-K）！**
+
+如 @fig-ch08-flash-decoding 所示，FlashDecoding 把单步长上下文 Decode 注意力拆成干净利落的两阶段流水线：
+
+```{mermaid}
+%%| label: fig-ch08-flash-decoding
+%%| fig-cap: "FlashDecoding Split-K 沿历史 KV 序列维度切分并行计算与 Log-Sum-Exp 归约流程"
+flowchart LR
+    Q["单步 Query 向量 q_t<br/>[1, d_h]"] --> S1
+    Q --> S2
+    Q --> SP
+
+    subgraph PAR["阶段 1：沿历史 KV 序列维切分为 P 份并行计算（喂饱全部 132 个 SM）"]
+        direction TB
+        S1["Split 1 (SM 组 A)<br/>处理 K_1, V_1 → 输出 (o_hat[1], LSE[1])"]
+        S2["Split 2 (SM 组 B)<br/>处理 K_2, V_2 → 输出 (o_hat[2], LSE[2])"]
+        SP["Split P (SM 组 Z)<br/>处理 K_P, V_P → 输出 (o_hat[P], LSE[P])"]
+    end
+
+    S1 --> RED
+    S2 --> RED
+    SP --> RED
+
+    RED["阶段 2：轻量归约核（Reduction）<br/>按 LSE[p] = m[p] + ln(l[p]) 精确加权合并<br/>输出全局精确向量 o_t"]
+```
+
+在**阶段 1**，引擎将长达 $S_{\mathrm{kv}}$ 的历史 KV Cache 沿序列轴均匀切分为 $P$ 段（例如 $P = 32$ 份 Split），把所有 $B \times H_{\mathrm{KV}} \times P$ 个子任务同时派发给 GPU——刚才只有 $8$ 个线程块的 GQA 解码瞬间裂变为 $8 \times 32 = \mathbf{256}$ **个线程块**，一举把 H100 全部 $132$ 个 SM 填到 **$100\%$ 满载**！每个分片线程块独立执行一次微型 FlashAttention，算出本分片的局部归一化输出 $\hat{\mathbf{o}}^{(p)}$ 以及一个浓缩了局部最大值与指数和的标量统计量——**对数指数和（Log-Sum-Exp, $\mathrm{LSE}^{(p)}$）**：
+
+$$
+\mathrm{LSE}^{(p)} = m^{(p)} + \ln\!\left(\ell^{(p)}\right)
+$$ {#eq-ch08-lse}
+
+在**阶段 2**，一个极其轻量的归约内核只需读入区区 $P$ 个分片结果，先取全局最大值 $\mathrm{LSE}_{\max} = \max_{p} \mathrm{LSE}^{(p)}$，再按精确权重把各分片输出合并为全局无损解：
+
+$$
+\mathbf{o}_{\mathrm{final}}
+= \frac{\sum_{p=1}^{P} e^{\mathrm{LSE}^{(p)} - \mathrm{LSE}_{\max}} \cdot \hat{\mathbf{o}}^{(p)}}{\sum_{p=1}^{P} e^{\mathrm{LSE}^{(p)} - \mathrm{LSE}_{\max}}}
+$$ {#eq-ch08-splitk-reduce}
+
+请验证一下 @eq-ch08-splitk-reduce：因为 $e^{\mathrm{LSE}^{(p)}} = e^{m^{(p)}} \cdot \ell^{(p)}$，而 $\hat{\mathbf{o}}^{(p)} = \tilde{\mathbf{o}}^{(p)} / \ell^{(p)}$，两者相乘时局部分母 $\ell^{(p)}$ 完美对消，剩下的正好是把所有分片统一到同一基准下的全局分子与全局分母！FlashDecoding 在完全不破坏数值精确度的前提下，让单条 $64\mathrm{K} \sim 128\mathrm{K}$ 长上下文请求的 Decode 注意力速度飙升数倍至近 $8\times$，成为今天 vLLM、SGLang 与 FlashInfer 长上下文解码后端的标配利器。
+
+---
+
+## 数值验证：分块 Online Softmax 与 Split-K 精确等价性检验 {#sec-ch08-verification}
+
+口说无凭，既然我们声称 FlashAttention 的分块 Online Softmax 与 FlashDecoding 的 Split-K 归约都是**绝对无损的精确数学恒等变换**，我们就用纯 Python 编写完全不依赖第三方深度学习黑盒的参考实现与分块实现，在随机高维张量、非整除块大小以及极端大数值输入上执行严苛的受控检验。
+
+<span class="evidence-tag">[数值验证]</span> 我们在 `scripts/m2_serving_kernels_sim.py` 中分别实现了标准全量注意力 `standard_attention`、忠实还原 FlashAttention-2 内外循环的 `flash_attention_tiled` 以及两阶段 Split-K 解码 `flash_decoding_split_k`，并在 `tests/test_m2_serving_and_figures.py` 中覆盖了整除与非整除块尺寸（如 $S = 7, B_r = 3, B_c = 2$；$S = 19, P = 10$）及幅度高达 $10^4$ 级别极易溢出的极端点积输入，完整误差校验结果汇总于 @tbl-ch08-num-verify。
+
+| 验证场景与配置 | 基准实现 | 待检验 IO 感知实现 | 最大绝对误差（Max Abs Err） | 验证结论 |
+| :--- | :--- | :--- | :---: | :---: |
+| **1D Online Softmax 4 元素微例** | 全局 Safe Softmax | 两块（$B=2$）Online 递推 | $0.00 \times 10^{0}$ | 精确恒等 |
+| **双向全连接注意力（$S=32, d_h=16$）** | `standard_attention` | `flash_attention_tiled` ($B_r=8, B_c=8$) | **$3.33 \times 10^{-16}$** | 达 IEEE-754 机器精度 |
+| **因果掩码注意力（$S=32, d_h=16$）** | `standard_attention(causal)` | `flash_attention_tiled(causal)` | **$4.44 \times 10^{-16}$** | 跳过右上块仍精确恒等 |
+| **单步 Decode Split-K（$S=32, P=4$）** | `standard_attention` 末行 | `flash_decoding_split_k(P=4)` | **$1.53 \times 10^{-16}$** | 两阶段 LSE 归约无损 |
+| **极端大数值防溢出测试（打分 $\sim 10^4$）** | 全局 Safe Softmax 注意力 | `flash_attention_tiled` ($B_r=1, B_c=1$) | $< 10^{-12}$（无 `NaN`/`Inf`） | 数值绝对稳定 |
+
+: 分块 Online Softmax、FlashAttention-2 与 FlashDecoding Split-K 数值等价性验证汇总（`scripts/m2_serving_kernels_sim.py`） {#tbl-ch08-num-verify}
+
+@tbl-ch08-num-verify 干净利落地证实了我们的全部推导：所有误差均落在 $10^{-16}$ 的 64 位浮点加法结合律舍入噪声底噪之内（在真实 GPU 的 FP16 / BF16 混合精度内核中，因 Tensor Core 采用 FP32 累加而中间存储为半精度，实测最大误差通常稳定在 $10^{-3} \sim 10^{-4}$ 量级，完全不影响生成质量）。更重要的是，这套机制可以无缝叠加在第 @sec-ch07 章的 **PagedAttention 块表** 之上——只需在内层循环读取 $K_j, V_j$ 时，先通过 `BlockTable[j]` 查出物理块基址再加载进片上 SRAM，便诞生了现代推理引擎里大名鼎鼎的 **Paged FlashAttention / FlashInfer** 统一算子！
+
+::: {.callout-important title="工程要点：何时开启 FlashDecoding Split-K？"}
+尽管 Split-K 能把长上下文小批次 Decode 的 SM 利用率拉满，但它并非在所有场景下都应该强行切得很细：阶段 2 的归约核需要把 $P$ 份中间分片结果写回 HBM 再读出归约，引入了轻微的固定启动与归约开销。当批次较大（例如 $B = 64, H_{\mathrm{KV}} = 8 \implies 512$ 个块早已饱和 $132$ 个 SM）或历史上下文极短（例如 $S_{\mathrm{kv}} = 128$）时，强行 Split-K 反而会增加无谓开销。因此工业级引擎（如 FlashInfer / vLLM）均采用**自适应 Split-K 启发式策略**：自动依据当前 $B \cdot H$ 与硬件 SM 总数的比值动态决定分片数 $P$，仅在并发块数不足以填满 SM 且 $S_{\mathrm{kv}}$ 较长时才激活多线程块切分。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 8.1：如果片上 SRAM 容量翻倍（例如从 228 KiB 增至 456 KiB），FlashAttention 的 HBM 访存流量会发生什么变化？（点击展开解析）"}
+回顾 @tbl-ch08-hbm-io 背后推导的 FlashAttention HBM 访存量公式 $\Theta(S^2 d_h / B_r)$。如果下一代 GPU 把每个 SM 的高速片上 SRAM 容量翻倍，允许我们把分块尺寸 $B_r$ 也跟着翻倍（例如从 $128$ 增至 $256$），HBM 读写总量会如何变化？
+
+**解析**：HBM 读写总量将直接**再减半**！因为 $B_r$ 翻倍后，查询矩阵 $Q$ 被切成的行块数 $T_r = \lceil S / B_r \rceil$ 缩小了一半，整张历史 $K, V$ 矩阵需要从 HBM 被重复流式扫读的趟数随之减半。这正是 Tri Dao 在原论文中证明的著名 IO 复杂度下界 $\Theta(S^2 d_h^2 / M_{\mathrm{SRAM}})$——片上高速缓存 $M_{\mathrm{SRAM}}$ 越大，IO 感知算法从 HBM 搬运的流量就越少。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 8.2：为什么 FlashAttention-2 要坚持把最终除法 O = O_tilde / l 推迟到内层循环全部结束之后才做一次？（点击展开解析）"}
+在初代 FlashAttention-1 中，每处理完一块 $K_j, V_j$，算法都试图维持一个“已经归一化好的当前输出 $\mathbf{o}_{\mathrm{old}}$”，因此每一步都要既乘 $\ell_{\mathrm{old}}$ 又除以 $\ell_{\mathrm{new}}$。为什么 FlashAttention-2 改成在循环全程维护“未除以分母的分子 $\tilde{\mathbf{o}}$”，只在最后除一次？
+
+**解析**：有两个立竿见影的硬件收益。第一，**大幅减少昂贵的非矩阵运算指令**：GPU 上 Tensor Core 算矩阵乘极快（H100 达 $989\text{ TFLOPS}$），但普通 CUDA Core 上执行标量除法与逐元素重缩放的吞吐慢了十几倍；取消循环内部对输出块的反复乘除，显著削减了非 Matmul 指令占比。第二，**提升数值稳定性与代码简洁度**：循环全程只乘同一个不超过 $1$ 的收缩因子 $\alpha = e^{m_{\mathrm{old}} - m_{\mathrm{new}}} \in (0, 1]$，绝不会因为早期小分母除法放大浮点舍入误差。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 8.3：结合第 7 章，PagedAttention 的离散物理块会破坏 FlashAttention 的分块计算吗？（点击展开解析）"}
+第 @sec-ch07 章中，每个请求的 KV Cache 被打散存放在互不相邻的物理块里（块大小 $B = 16$ 或 $64$）。这会不会导致我们无法使用 FlashAttention 的分块融合加速？
+
+**解析**：完全不会，两者甚至是天作之合！FlashAttention 本来就要把 $K, V$ 沿着序列维度切成大小为 $B_c$ 的小块逐块搬进 SRAM。只要将 FlashAttention 的列块大小 $B_c$ 设为 PagedAttention 物理块大小 $B$ 的整数倍（例如 $B = 16, B_c = 64$ 每次连续取 $4$ 个物理块，或 $B = 64, B_c = 64$ 恰好一一对应），内层循环在加载第 $j$ 个 $K_j, V_j$ 块时只需多查一次常驻片上的 `BlockTable[j]` 获取基地址，其余 SRAM 内的矩阵乘法与 Online Softmax 流程完全不变。
+:::
+
+---
+
+## 本章小结与下章导航
+
+本章揭开了大模型底层算子从“只看 FLOPs”迈向“IO 感知”的时代转折。我们首先用字节级账本剖析了标准非融合注意力为何在长上下文下轰然崩塌：三次独立内核往返把 $S \times S$ 中间矩阵反复读写进慢速 HBM，使 `Llama-3-70B` 在 $32\mathrm{K}$ 长度下单张中间矩阵就暴涨到 $128\,\mathrm{GiB}$ 瞬间 OOM。随后，我们从最精巧的 Online Softmax 重缩放递推恒等式切入，通过 4 元素手算微例与 $10^{-16}$ 级别纯 Python 数值验证，证明了无需预先知道全局最大值也能分块一遍算完严格无损的精确注意力。以此为数学基石，FlashAttention 将整个注意力三步曲融合进单个 GPU 内核，在高速片上 SRAM 内完成分块闭环，彻底消灭了 $O(S^2)$ 额外显存占用并将 HBM 流量大幅削减；从初代到 FlashAttention-2 的内外循环反转与 Split-Q 并行，再到 FlashAttention-3 在 Hopper 架构上的 TMA/WGMMA 异步流水线，算子利用率被一步步推向硅片物理极限。针对长上下文小批次 Decode 时 Query 维度坍缩为 $1$ 引发的 SM 饥饿困境（如 GQA 仅激活 $6.1\%$ 的 SM），FlashDecoding 凭借沿历史 KV 维度的 Split-K 切分与两阶段 LSE 归约，再次让上百个流处理器满载飞驰。
+
+现在，我们手中已经握齐了连续批处理、PagedAttention 与 FlashAttention/FlashDecoding 三把单卡重器。但请回想第 @sec-ch04 章结尾留下的那桩悬案：为什么 `Qwen2.5-0.5B-Instruct` 在 RTX 4070 Laptop 上的理论显存带宽地板只有 $3.83\,\mathrm{ms}$，可实测 Eager 模式的字间延迟却高达 **$14.47\,\mathrm{ms}$**？把时间轴放大到微秒级别，你会发现一个令人哭笑不得的真相：当模型较小或批大小很小时，单个算子在 GPU 上干活可能只需要十几微秒，但 **CPU 主机端通过 Python 和驱动派发这个算子的时间竟然长达二三十微秒**——昂贵的 GPU 竟然有近一半时间在傻傻干等 CPU 下指令！在第二篇上半部的收官之章（第 @sec-ch09 章）中，我们将亲手拆解这堵隐蔽的“CPU 发射墙”，系统学习如何用 **CUDA Graph 静态图捕获、底层算子融合与 Triton 块级内核编程** 把最后几毫秒的框架开销榨干抹净。
+
+---
+
+## 本章习题 {#sec-ch08-exercises}
+
+习题按难度分为三档，参考思路与定量核算过程见附录 @sec-appendix-hints。
+
+1. **★ 概念辨析**：用一句话解释为什么说 FlashAttention 是一种“IO 感知的精确算子融合”，而不是“稀疏/近似注意力”？它主要削减的是浮点计算量（FLOPs），还是片外 HBM 读写字节数与 $O(S^2)$ 显存占用？
+2. **★ 显存爆炸手算**：考虑 `Qwen2.5-7B-Instruct`（$H_Q = 28, d_h = 128$，FP16 精度），当输入序列长度 $S = 16{,}384$ 时，如果采用标准非融合注意力：（a）单层仅仅保存一张 $S \times S$ 打分矩阵 $S$ 需要占用多少 $\mathrm{GiB}$ 显存？（b）若按 @eq-ch08-std-io 计算单层标准注意力的 HBM 总读写字节数（单位 $\mathrm{GB}$），并与 $B_r = 128$ 的因果 FlashAttention-2 HBM 流量作比较。
+3. **★★ 分块 Online Softmax 与加权输出手算**：给定一行 4 个注意力打分 $\mathbf{s} = [0.0,\; 2.0,\; 4.0,\; 2.0]$，以及对应的 4 个标量 Value 值 $\mathbf{v} = [1.0,\; 3.0,\; 5.0,\; 1.0]$。按块大小 $B_c = 2$ 将其切分为块 0（前两个元素）与块 1（后两个元素），严格按 @eq-ch08-online-softmax 写出两步递推的 $m_0, \ell_0, \tilde{o}_0$ 与 $m_1, \alpha, \ell_1, \tilde{o}_1$，并在末尾做一次除法求最终注意力输出 $o = \tilde{o}_1 / \ell_1$（保留 4 位小数），最后用全局 Safe Softmax 核对是否完全一致。
+4. **★★ FlashDecoding Split-K 并行度与 LSE 归约**：（a）在单张拥有 $132$ 个 SM 的 H100 上部署 `Qwen2.5-7B-Instruct`（GQA 架构，$H_{\mathrm{KV}} = 4$），在单请求（$B = 1$）$64\mathrm{K}$ 长上下文 Decode 时，若每个线程块负责 $1$ 个 KV 头组，求标准 FlashAttention-2 激活的线程块数与 SM 利用率；为使全部 $132$ 个 SM 达到 $100\%$ 饱和，FlashDecoding 的 Split-K 分片数 $P$ 至少应设为多少？（b）假设某次 2 分片（$P = 2$）Split-K 返回了两个局部结果：分片 1 得 $\hat{o}^{(1)} = 2.0, \mathrm{LSE}^{(1)} = 3.0$；分片 2 得 $\hat{o}^{(2)} = 6.0, \mathrm{LSE}^{(2)} = 3.0$，代入 @eq-ch08-splitk-reduce 求全局精确输出。
+5. **★★★ 数值等价性扩展验证**：阅读并运行 `scripts/m2_serving_kernels_sim.py` 中的 `flash_attention_tiled` 与 `flash_decoding_split_k`：（a）尝试一组不能整除序列长度的奇异分块参数（如 `seq_len=29, head_dim=13, block_r=7, block_c=5, num_splits=6`），检验非因果、因果与 Split-K 与标准注意力的最大绝对误差是否依然小于 $10^{-12}$；（b）思考为什么在单精度甚至半精度下，改变分块大小 $B_c$ 会让最终输出产生约 $10^{-4}$ 级别的微小浮点差异而非绝对零比特差异。
+
+---
+
+## 延伸阅读
+
+- 提出 Online Softmax 单遍安全归一化递推公式的开创性短文见 @milakov2018onlinesoftmax；
+- IO 感知分块精确注意力三部曲 FlashAttention-1、FlashAttention-2 与 FlashAttention-3 分别见 @dao2022flashattention、@dao2023flashattention2 与 @shah2024flashattention3；
+- 面向超长上下文解码提出沿 KV 序列维度 Split-K 并行归约的 Flash-Decoding 技术报告见 @dao2024flashdecoding；
+- 将 FlashAttention 与跨多卡分布式序列切分结合的 Ring Attention 见 @liu2023ringattention（本书第 @sec-ch19 章将深入剖析）。

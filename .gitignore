@@ -1,0 +1,15 @@
+# Quarto build artifacts and cache
+book/_book/
+book/.quarto/
+book/_freeze/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# OS files
+.DS_Store
+Thumbs.db

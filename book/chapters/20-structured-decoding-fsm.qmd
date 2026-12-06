@@ -1,0 +1,198 @@
+# 确定性推理与约束解码：FSM、XGrammar 与零开销掩码 {#sec-ch20}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请先回顾第 @sec-ch02 章中 LM Head 投影到词表 Logits 及 Softmax 采样的完整流水线，以及第 @sec-ch09 章中 CPU 发射开销如何演变为小批解码性能瓶颈。在前面的十九章里，我们一直在解决“如何把大模型算得更快、装得更大、并发撑得更高”，而从第四篇的第一章开始，我们必须面对生产环境中同样致命的另一类问题：当下游业务是一个自动化 Agent、金融风控接口或代码编译器，要求模型每次必须吐出 **100% 合法 JSON 或严格匹配函数签名的结构化载荷** 时，单靠在提示词里反复恳求“请只输出合法 JSON”为什么注定会在线上失守？
+
+本章将把目光聚焦到采样器前的最后一道闸门——**约束解码（Constrained Decoding）**。我们会先从数学上拆解 Logits Masking 如何用 $-\infty$ 将非法词元的采样概率严格压零，再沿着编译原理的脉络，看正则表达式与 JSON Schema 如何被编译为**有限状态机（FSM）**以及处理任意嵌套括号所需的**下推自动机（CFG / PDA）**；随后直面 $15$ 万维 BPE 词表带来的 CPU 逐词检索性能灾难，剖析 **XGrammar** 如何凭借“上下文无关 / 上下文相关词元分离”、`uint32` 比特位掩码压缩与 CPU/GPU 异步执行重叠，把单步额外开销从数毫秒压至微秒级；最后介绍**结构化跳跃解码（Jump-Forward Decoding）**如何彻底省去对固定语法骨架的无效前向计算，并用纯标准库脚本完成全套数值验证。
+:::
+
+当一个大语言模型被封装为在线工具调用（Function Calling）或自动化工作流节点时，下游代码紧接着执行的第一行语句通常是 `json.loads(response)`。哪怕模型的单步语法遵从率已经高达 $99\%$，只要一个结构化对象包含 $100$ 个词元，整条回复连贯不出错的概率也会迅速滑落到 $0.99^{100} \approx 36.6\%$；即便单步准确率推高到 $99.8\%$，每千次线上调用依然会因为多了一个尾逗号、漏了一个右引号，或者在 JSON 外面热情地添了一句“好的，以下是您要的结果：”而抛出解析异常。
+
+在软件工程里，指望概率模型靠“自律”维持硬性协议契约是不可靠的。与其在输出之后被动捕获异常再重跑昂贵请求，不如直接把语法规则下沉到推理引擎的采样层——在模型掷骰子选出下一个词元之前，先把所有会导致语法崩溃的候选词从奖池中物理抹除。这种从底层机制保证 **100% 语法合法** 的技术，便是**确定性结构化生成（Structured Generation）**或**约束解码（Constrained Decoding）**。
+
+---
+
+## Logits Masking：采样前的语法硬闸门 {#sec-ch20-logits-masking}
+
+回顾第 @sec-ch02 章的 @eq-ch02-temp，模型每执行完一次 Decode 前向传播，LM Head 都会输出一个长度为词表大小 $V$ 的实数打分向量 $\mathbf{z} = (z_1, z_2, \dots, z_V) \in \mathbb{R}^V$。在无约束解码下，引擎会对全部 $V$ 个分量施加温度缩放与 Softmax 归一化。而在约束解码中，语法引擎会根据当前已经生成的历史前缀 $y_{<t}$，在词表上动态生成一个长度为 $V$ 的布尔允许集合 $\mathcal{A}_t \subseteq \{1, 2, \dots, V\}$，或者等价地构造一个二值位掩码向量 $\mathbf{m}_t \in \{0, 1\}^V$（其中 $m_{t,i} = 1$ 表示词元 $i$ 拼在历史前缀后仍然存在至少一条合法续写路径，$m_{t,i} = 0$ 表示拼上去会立刻触发不可逆的语法死胡同）。
+
+在进入 Softmax 归一化之前，引擎对原始 Logits 施加一次**逐元素掩码投影（Logits Masking）**：
+
+$$
+\tilde{z}_{t,i} =
+\begin{cases}
+z_{t,i}, & m_{t,i} = 1, \\
+-\infty, & m_{t,i} = 0
+\end{cases}
+$$ {#eq-ch20-logits-mask}
+
+将屏蔽后的 $\tilde{\mathbf{z}}_t$ 代入温度缩放 Softmax 后，所有违规词元因为 $\exp(-\infty) = 0$ 而获得**严格为零的采样概率**，剩余合法词元则按它们原有的相对得分自动完成重归一化：
+
+$$
+p(y_t = i \mid y_{<t}, \mathcal{A}_t) =
+\begin{cases}
+\dfrac{\exp(z_{t,i} / T)}{\sum_{j \in \mathcal{A}_t} \exp(z_{t,j} / T)}, & i \in \mathcal{A}_t, \\[8pt]
+0, & i \notin \mathcal{A}_t
+\end{cases}
+$$ {#eq-ch20-masked-softmax}
+
+这一数学形式异常简洁，也引出了两条必须牢记的工程约束。第一，在推理引擎的采样算子流水线中，**语法掩码必须严格先于 Top-$k$ 与 Top-$p$ 执行**——假如先执行 Top-$k$ 截断，万一当前语法要求的唯一合法符号（例如闭合括号 `}`）在模型原始分布中排在第 $k + 1$ 名，先截断再掩码就会把全部候选词清空，导致 Softmax 分母归零并产生 `NaN` 崩溃。第二，语法掩码改变的是“合法集合上的条件概率分布”，它绝不保证语义事实正确，只是把模型的概率推理严格锁定在语法合法的子空间内；只要规则定义了至少一条终止路径，模型便永远无法输出任何解析失败的残缺报文。
+
+::: {.callout-note title="动手算一算 20.1：Logits Masking 如何挽救一次濒临崩溃的 JSON 输出"}
+假设模型正在生成一段 JSON 对象，当前已输出前缀为 `{"retry":`，接下来的 5 个候选词表项及其原始 Logits 分别为：`true`（$2.1$）、`false`（$1.5$）、`yes`（$2.8$）、`null`（$0.4$）、`}`（$-0.2$）。若 Schema 规定 `retry` 字段必须为布尔值（仅允许 `true` 与 `false`），在温度 $T = 1.0$ 下：
+
+1. 无约束解码时，受日常对话语料影响，非法的 `yes` 以最高分 $2.8$ 胜出，其概率高达 $\frac{e^{2.8}}{e^{2.8}+e^{2.1}+e^{1.5}+e^{0.4}+e^{-0.2}} \approx \mathbf{52.4\%}$，下游 `json.loads` 有一半以上概率直接报错。
+2. 施加布尔位掩码 $\mathbf{m}_t = [1, 1, 0, 0, 0]$ 后，`yes`、`null` 与 `}` 的 Logit 被改写为 $-\infty$，概率严格清零。
+3. 合法集合 `{true, false}` 重归一化：`true` 概率为 $\frac{e^{2.1}}{e^{2.1}+e^{1.5}} = \frac{1}{1+e^{-0.6}} \approx \mathbf{64.6\%}$，`false` 概率为 $\mathbf{35.4\%}$——模型不仅维持了原本认为 `true` 比 `false` 更合理的相对判断（$\Delta z = 0.6$ 不变），同时彻底杜绝了非法字段。
+:::
+
+---
+
+## 从正则与 JSON Schema 到有限状态机（FSM）与下推自动机（CFG） {#sec-ch20-fsm-cfg}
+
+明白了 Logits Masking 之后，真正棘手的计算机科学问题立刻浮出水面：**推理引擎在每一步生成时，怎么知道 $15$ 万个 BPE 词元中究竟哪几个属于合法集合 $\mathcal{A}_t$？**
+
+这里藏着一个极易被初学者忽略的词法错位陷阱：语法规范（无论是正则表达式还是 JSON Schema）都是按**字符（Character）**定义的，而大语言模型吐出的却是**子词词元（BPE Token）**！单个词元往往横跨多个语法边界——例如 `":"` 一个词元就同时吞下了右引号、冒号和左引号三个字符，而 `", "` 则同时包含字符串结束引号、字段分隔逗号与空白符。我们不能等到字符拼完再检查，必须把“多字符词元”无缝桥接到语法自动机的状态转移上。
+
+对于**正则语言（Regular Language）**——包括固定字段顺序与有限深度的 JSON Schema、枚举类型、日期格式、数值范围——经典编译原理给出了极其优雅的解法（也是 **Outlines**，@willard2023outlines 等第一代结构化引擎的核心基石）：将正则表达式编译为一个**确定性有限状态机（Deterministic Finite Automaton / Finite State Machine, FSM）**。一个 FSM 由有限状态集合 $Q$、起始状态 $q_0$、接受状态集合 $F \subseteq Q$ 以及字符级转移函数 $\delta(q, c) \to q'$ 构成。要判断一个包含字符序列 $w = c_1 c_2 \dots c_k$ 的 BPE 词元在状态 $q$ 下是否合法，只需沿着字符级状态机连续模拟 $k$ 步：
+
+$$
+\delta^*(q, w) = \delta\big(\dots \delta(\delta(q, c_1), c_2) \dots, c_k\big)
+$$ {#eq-ch20-fsm-multi-char}
+
+只要中间每一步字符转移都不落入死状态（Dead State），该多字符词元就在状态 $q$ 下合法，且一旦模型选中该词元，FSM 只需一次性从状态 $q$ 跳变至终态 $q' = \delta^*(q, w)$！由于有限状态机的状态数 $|Q|$ 是有限的，早期引擎（如 Outlines）可以在请求开始前提前扫描整张词表，为每一个状态 $q \in Q$ 预先建好一张“状态 $\to$ 合法词元索引表”，运行时查表时间近乎 $O(1)$。
+
+然而，一旦业务需求从扁平 JSON 升级到**递归嵌套结构**——例如可以无限层嵌套的 JSON 对象与数组 `{"a": [{"b": [1, 2]}]}`、完整的 SQL 查询语法、Python 抽象语法树或自定义 DSL——有限状态机便会撞上形式语言理论的硬墙（泵引理）：**FSM 没有栈内存，无法记录当前已经打开了多少层尚未闭合的 `{` 或 `[`**！如果强行把嵌套深度展开成有限状态，状态数就会随深度呈指数级爆炸。
+
+为了表达任意深度的嵌套与平衡括号，现代结构化解码引擎必须把语法前端升级为**上下文无关文法（Context-Free Grammar, CFG）**，并在运行时维护一台**下推自动机（Pushdown Automaton, PDA）**。与 FSM 相比，PDA 多了一座显式规则调用栈（Rule Stack）：当解析器进入一个嵌套子对象规则时，把返回位置压栈；读完子对象闭合符 `}` 后再弹栈回到外层规则继续匹配。但引入调用栈立刻带来了严峻的运行时性能挑战——因为栈的组合可能是无穷的，我们再也不能像 FSM 那样把“所有可能栈状态对应的合法词元表”全部提前离线算死！
+
+---
+
+## 15 万词表检索灾难与 XGrammar 破局之道 {#sec-ch20-xgrammar}
+
+设想一台正在运行 `Qwen2.5`（词表大小 $V = 151{,}936$）的推理服务器。在支持通用 CFG / PDA 的朴素约束解码实现中，既然无法穷举所有栈状态，每生成一个词元后，CPU 线程就必须在当前 PDA 栈配置下逐一试探词表中的全部 $151{,}936$ 个词元，检查它们是否能顺利走过状态机转移。假设平均检查每个词元（含多字符回溯与栈拷贝）耗时仅 $45\,\mathrm{ns}$，扫完一整张词表也需要：
+
+$$
+t_{\mathrm{naive}} = 151{,}936 \times 45\,\mathrm{ns} \approx \mathbf{6.84\,\mathrm{ms}}
+$$ {#eq-ch20-naive-scan}
+
+对于一个单步 GPU Decode 前向耗时仅 $15\,\mathrm{ms}$ 的在线服务而言，算上约 $12\,\mu\mathrm{s}$ 的位掩码拷贝与内核应用后，单请求每步多出 $6.85\,\mathrm{ms}$ 的串行阻塞意味着延迟直接暴涨 **$45.7\%$**！如果批次里有 $B = 32$ 条并发结构化请求，串行 CPU 扫描甚至会耗掉超过 $200\,\mathrm{ms}$，彻底把昂贵的 H100 GPU 拖成一块空转的砖头。
+
+@dong2024xgrammar 提出的 **XGrammar**（并已被 vLLM、SGLang 等工业级引擎广泛集成为默认结构化后端）精准洞察了 CFG 词表分布背后的一个惊人统计规律，从而一举粉碎了这堵 $15$ 万词表检索墙。
+
+::: {.callout-tip title="核心直觉：99% 的词元根本不需要看调用栈"}
+试想你正在写一个 JSON 对象的字符串值内部（例如 `"tool": "sea...`）。此时决定下一个词元能不能放进来的，仅仅是当前局部规则（“只要不是未转义的双引号或控制字符，任何字母、数字、中文子词全都合法”），与外面究竟嵌套了 $1$ 层还是 $50$ 层 `{` 或 `[` **毫无关系**！真正依赖外层调用栈才能判断合法性的词元，往往只集中在极少数能够触发当前子规则结束并弹栈的边界符号上（例如结束引号 `"`、闭合大括号 `}`、闭合方括号 `]` 或特定分隔逗号 `,`）。
+:::
+
+基于这一深刻洞察，XGrammar 构建了三层递进式系统优化，如 @fig-ch20-xgrammar-arch 与 @fig-ch20-bitmask-pipeline 所示：
+
+```{mermaid}
+%%| label: fig-ch20-xgrammar-arch
+%%| fig-cap: "XGrammar 结构化解码引擎双轨架构：离线词表静动分离编译与运行时 CPU/GPU 异步位掩码流水线"
+flowchart LR
+    Schema["JSON Schema / EBNF / CFG"] --> Compiler["离线文法编译器<br/>(规则内联 + PDA 构建)"]
+    Vocab["全量词表 V=151,936"] --> Split{"词表静动划分<br/>(每个 PDA 规则位置)"}
+    Compiler --> Split
+    Split -->|"~99% 上下文无关词元"| StaticMask["预计算自适应位掩码表<br/>(紧凑 Bitmask 缓存)"]
+    Split -->|"~1% 上下文相关词元"| DynList["极短动态候选列表<br/>(含栈边界符号)"]
+
+    subgraph Runtime ["运行时异步流水线（与 GPU Step t 重叠）"]
+        PDA["轻量级持久化 PDA 栈<br/>(O(1) 拷贝与回退)"] --> DynCheck["运行时仅校验 ~1% 动态词元"]
+        DynCheck --> Merge["按位或合成 18.55 KiB<br/>uint32 位掩码"]
+    end
+
+    StaticMask --> Merge
+    DynList --> DynCheck
+
+    Merge -->|"DMA 拷贝 18.55 KiB"| GPUKernel["GPU 原地 Logits Mask 核<br/>(bit=0 → -inf)"]
+    GPUKernel --> Sampler["Softmax + Top-k/p 采样"]
+    Sampler -->|"回传 4B 选中 Token ID"| PDA
+```
+
+第一层破局是**上下文无关词元与上下文相关词元的静动分离（Context-Independent vs. Context-Dependent Token Splitting）**。在编译阶段（仅需数毫秒，且同一 Schema 可跨千百万次请求缓存复用），XGrammar 针对 CFG 中的每一个局部解析位置，自动把 $15$ 万词表劈成两半：凡是仅凭当前局部规则即可唯一判定接受或拒绝的词元（统计上占全部词表的 **$\sim 99\%$**），全部归入**上下文无关词元（Context-Independent Tokens）**，提前离线编译成静态允许位图；只有那些在匹配完局部规则末尾后必须弹栈查看调用者后续规则才能定夺的极少数词元（仅占 **$\sim 1\%$**，约 $1{,}500$ 个左右），才被记入该位置的**上下文相关词元列表（Context-Dependent Tokens）**。于是运行时每步 CPU 需要检查的词元数直接锐减了近 $100$ 倍！
+
+第二层破局是**比特位掩码压缩（Bitmask Compression）与自适应缓存**。如果我们用 `bool` 数组或 `int32` 索引表存储 $151{,}936$ 个词元的允许状态，单条请求就要占据 $152\,\mathrm{KiB} \sim 608\,\mathrm{KiB}$ 内存。XGrammar 将每个词元的允许标志压缩为单个比特（`1` 允许、`0` 屏蔽），紧密打包进 32 位无符号整型数组 `uint32` 中：
+
+$$
+N_{\mathrm{u32}} = \left\lceil \frac{V}{32} \right\rceil = \left\lceil \frac{151{,}936}{32} \right\rceil = 4{,}748\;\text{words}, \qquad
+S_{\mathrm{mask}} = 4{,}748 \times 4\,\mathrm{B} = \mathbf{18{,}992\,\mathrm{B} \approx 18.55\,\mathrm{KiB}}
+$$ {#eq-ch20-bitmask-size}
+
+区区 $18.55\,\mathrm{KiB}$ 不仅能轻松驻留在 CPU 一级缓存（L1d Cache）中高速按位合并，经由 PCIe 总线拷贝到 GPU 显存也只需不到 $2\,\mu\mathrm{s}$！在 GPU 端，一个极简的融合 CUDA 核以 $32$ 个线程为一个 Warp 并行读取同一个 `uint32` 字，利用位运算 `(mask[tid >> 5] >> (tid & 31)) & 1` 原地把非法位置的 Logit 置为 $-\infty$，全程仅耗时约 $10 \sim 15\,\mu\mathrm{s}$。
+
+第三层破局是**CPU/GPU 异步计算重叠（Asynchronous Execution Overlap）**。观察第 $t$ 步的真实依赖关系：当第 $t - 1$ 步采样出词元 $y_{t-1}$ 后，GPU 立刻启动第 $t$ 步庞大而耗时的 Transformer 前向计算（$15\,\mathrm{ms}$）；就在 GPU 埋头计算这 $80$ 层注意力与 MLP 的同时，CPU 后台线程同步拿到 $y_{t-1}$，推进 PDA 栈状态并合成第 $t$ 步采样所需的 $18.55\,\mathrm{KiB}$ 位掩码（仅耗时约 $80\,\mu\mathrm{s}$），早早就把掩码拷贝到 GPU 显存里静候佳音！只要 CPU 掩码生成时间小于 GPU 单步前向时间（$t_{\mathrm{mask}} \ll t_{\mathrm{GPU}}$），整段 CPU 语法解析开销就会被 **100% 彻底藏匿在 GPU 前向的阴影之下**，暴露在端到端关键路径上的仅有 GPU 端那区区十几微秒的位掩码应用内核！
+
+![XGrammar 词表静动分离、位掩码压缩与 CPU/GPU 异步重叠时间线](../assets/figures/ch20-xgrammar-bitmask-pipeline.svg){#fig-ch20-bitmask-pipeline}
+
+对照 @fig-ch20-bitmask-pipeline 的上下两轨，朴素全词表串行扫描在每一步之间硬生生撕开了一道 $6.85\,\mathrm{ms}$ 的 GPU 空转气泡（延迟膨胀 $+45.7\%$）；而 XGrammar 的静动分离将 CPU 掩码生成压至 $80.4\,\mu\mathrm{s}$ 并完全藏入 GPU 前向窗口，关键路径上的额外延迟骤降至 $12.0\,\mu\mathrm{s}$（相对 $15\,\mathrm{ms}$ 仅 **$+0.080\%$**），在工程意义上真正实现了**零开销约束解码（Zero-Overhead Constrained Decoding）**！
+
+---
+
+## 结构化跳跃解码：Jump-Forward Decoding {#sec-ch20-jump-forward}
+
+写到这里，敏锐的读者一定会突然冒出一个更激进的念头：**既然在 JSON 生成过程中，大量结构骨架字符根本没有第二条路可走，我们干嘛还要让昂贵的 70B 大模型一个词元一个词元地去“猜”这些 100% 确定的固定键名和标点呢？**
+
+以工具调用格式 `{"tool":"search","retry":true,"limit":15}` 为例：当模型生成完值 `"search"` 后，紧跟着的字符序列 `","retry":` 在当前 FSM 状态下是**唯一合法的确定性单向链（Singular Transition Path）**——状态机的出度（Out-Degree）连续多步都等于 $1$！如果按常规逐词解码，引擎必须把整个 70B 模型的 $140\,\mathrm{GB}$ 权重从 HBM 搬进计算核心整整三四遍，只为了“慎重地”输出 `","`、`retry` 和 `":` 这几个早已注定的固定词元。
+
+**结构化跳跃解码（Jump-Forward Decoding）**（最初在 **SGLang** @zheng2024sglang 的压缩有限状态机 Compressed FSM 中系统化落地）正是为斩断这种无效计算而生。每当状态机步入一个确定性单向链区间，解码器便直接沿着 FSM 向前跳跃，一次性把整段唯一确定的固定字符串（如 `","retry":`）直接追加到输出缓冲区，彻底跳过对应的多次串行 Decode 迭代！等到下一次遇到真正需要模型做语义决策的分支状态（例如决定 `retry` 究竟是 `true` 还是 `false`）时，引擎再把刚才跳跃过去的这小段固定词元打包成一次极短的**增量 Prefill（Chunked Prefill）**一次性喂给模型补全 KV Cache——回忆第 @sec-ch04 章的 Roofline 物理定律：一次 $4$ 词元的并行前向与一次 $1$ 词元的串行 Decode 几乎消耗**完全相同的 HBM 权重搬运时间**！因此把 $3 \sim 5$ 次串行 Decode 折叠进 $1$ 次前向，几乎等于白白省下了数倍的解码时间。
+
+::: {.callout-warning title="常见误区：开启 Jump-Forward 时忽略 BPE 分词边界漂移（Tokenization Artifacts）"}
+在真实 BPE 分词器上实施 Jump-Forward 时，不能粗暴地把跳过来的字符直接重新分词再盲目拼接，否则可能触发“分词边界漂移”——例如原本模型训练分布习惯把 `":"` 与后面的字母合并为单个词元，若强制在引号处切开重分词，虽然 JSON 语法仍然合法，但落入分布外的词元切分序列（Out-of-Distribution Tokenization）可能会轻微拉低模型后续值的语义质量。因此工业界引擎（如 SGLang 与 XGrammar）在跳跃重分词时会结合词表前缀树做边界对齐，或在遇到可能跨越值边界的最后一个引号时提前一步停住，把边界词元的切分权交还给模型。
+:::
+
+---
+
+## 可复现验证：FSM、XGrammar 静动分离与跳跃解码检验 {#sec-ch20-experiments}
+
+<span class="evidence-tag">[数值验证]</span> + <span class="evidence-tag">[解析估算]</span> 为亲手验证本章全部核心结论，配套脚本 `scripts/m5_production_sim.py` 用纯 Python 标准库实现了一套针对工具调用 JSON Schema（`{"tool":"<name>","retry":<bool>,"limit":<1..2 digits>}`）的轻量 FSM 引擎、XGrammar 静动词表分离位掩码求值器、Jump-Forward 步数统计器，以及针对 `Qwen2.5` $151{,}936$ 词表的位掩码与异步重叠解析模型。直接运行脚本可得如下精确输出：
+
+```text
+=== Chapter 20: FSM, XGrammar Split & Jump-Forward ===
+  Vocab=28 (static=23, dynamic=5) | exact_match=True
+  Valid Rate: unconstrained=7.0% vs constrained=100.0%
+  Jump-Forward: 14 -> 4 steps (saved 71.4%) | sample={"tool":"fetch","retry":true,"limit":20}
+  151,936 Vocab Bitmask: 4748 u32 words (18.55 KiB)
+  Naive CPU scan=6849.1 us (45.66% of 15ms step) vs XGrammar CPU=80.4 us | Async exposed=12.0 us (0.080%)
+```
+
+下面以 @tbl-ch20-summary 汇总这组数值验证与大词表解析估算的核心对照指标：
+
+| 机制维度 | 朴素基线方案 | XGrammar / 约束解码方案 | 关键收益与物理依据 |
+| :--- | :---: | :---: | :--- |
+| **JSON 合法率（200 次随机采样）** | $7.0\%$（无约束） | **$100.0\%$**（位掩码约束） | 非法词元概率由 $-\infty$ 严格归零 |
+| **静动词表分离位掩码等价性** | 全词表逐词扫描 | 预计算静态 + 5 动态词元 | 全 $15$ 状态位掩码 `exact_match = True` |
+| **151,936 词表 CPU 掩码耗时** | $6{,}849.1\,\mu\mathrm{s}$ | **$80.4\,\mu\mathrm{s}$**（1% 动态） | 编译期排除 99% 上下文无关词元 |
+| **关键路径暴露延迟（15 ms GPU 步）** | $+45.66\%$ | **$+0.080\%$**（$12.0\,\mu\mathrm{s}$） | CPU 掩码与 GPU 前向异步完全重叠 |
+| **Jump-Forward 前向解码步数** | $14$ 步串行解码 | **$4$ 步**有效决策前向 | 单向确定骨架跳过，节省 **$71.4\%$** 步数 |
+
+: 轻量化工具调用 JSON 数值验证与 $V = 151{,}936$ 词表异步位掩码解析估算汇总（`scripts/m5_production_sim.py`） {#tbl-ch20-summary}
+
+对照 @tbl-ch20-summary 可以看到一套清晰的工程闭环：在仅含 $28$ 个词元的微型词表上，即便模型给合法词元赋予了高达 $+5.4$ 的 Logit 偏置，连贯跑完 $14$ 步无约束采样的整体合法率也仅有 $7.0\%$；引入 XGrammar 静动分离位掩码后，不仅与朴素全词表扫描在全部 $15$ 个状态下逐比特严格等价、将合法率拉满至 $100.0\%$，更在启用 Jump-Forward 后把整条 JSON 的真实大模型前向次数从 $14$ 步锐减至区区 $4$ 步（只需在 `tool` 取值、`retry` 真假、`limit` 第一位与第二位/闭合处调用模型），直接压缩了 $71.4\%$ 的解码步数！而在 $151{,}936$ 词表的工业尺度下，仅靠 $18.55\,\mathrm{KiB}$ 的紧凑 `uint32` 位掩码与 CPU/GPU 异步重叠，就能将约束解码的延迟税压到不足千分之一。
+
+::: {.callout-note collapse="true" title="停下来想一想 20.1：如果同一批次里有 64 条并发请求，每条请求的 JSON Schema 都不相同，CPU/GPU 异步重叠还会始终“零开销”吗？（点击展开解析）"}
+设单卡 Batch Size 扩大到 $B = 64$，每条请求使用各自不同的复杂 CFG 规则，此时每步 GPU 前向耗时约 $25\,\mathrm{ms}$，而单条请求的 CPU 掩码生成耗时为 $150\,\mu\mathrm{s}$。如果调度器只在单个 Python/C++ 线程里串行计算这 $64$ 条掩码，会发生什么？该如何化解？
+
+**解析**：单线程串行生成 $64$ 条掩码需要 $64 \times 0.15\,\mathrm{ms} = 9.6\,\mathrm{ms}$，虽然仍小于 $25\,\mathrm{ms}$ 的 GPU 步长，但若遇到更复杂的嵌套递归语法或高并发小模型（GPU 步长仅 $5\,\mathrm{ms}$），串行 CPU 掩码就会反超 GPU 时间并重新刺穿异步重叠窗口！工业级解法有两层：其一，利用 C++ 多线程池在宿主机多核 CPU 上对批次内 $B$ 条请求的掩码生成做**并行扇出（Parallel Mask Generation）**（8 核即可将 $9.6\,\mathrm{ms}$ 压回 $1.2\,\mathrm{ms}$）；其二，对跨请求高频复用的相同 Schema（如同一 Agent 服务的固定工具列表）共享编译后的 Grammar Compiler 缓存，避免每次请求重复触发文法编译冷启动。
+:::
+
+---
+
+## 本章小结与下章导航 {#sec-ch20-summary}
+
+本章为生产级推理服务补上了最关键的“确定性输出”拼图。我们从线上 Agent 工具调用屡遭 JSON 解析异常的现实痛点出发，先建立了 Logits Masking 的数学基础，看清了为何语法掩码必须排在 Top-$k$ 与 Top-$p$ 之前执行；随后沿着正则 $\to$ FSM 与嵌套递归 $\to$ CFG / PDA 的形式语言演进路线，直面了 $15$ 万维词表在运行时逐词检索的 CPU 性能灾难；在此基础上，我们拆解了 XGrammar 凭借“99% 上下文无关词元离线预编译 + 1% 上下文相关词元轻量动态检查 + $18.55\,\mathrm{KiB}$ 位掩码压缩 + CPU/GPU 异步重叠”把延迟开销压低至 $0.08\%$ 的工程机制，并领略了 Jump-Forward Decoding 折叠固定语法骨架、跳过超七成无效前向的加速威力。
+
+解决了“纯文本如何严格按格式输出”之后，下一章（第 @sec-ch21 章）我们将迎面撞上当前 AI 推理集群中两股最具颠覆性的新型工作负载浪潮：一方面，多模态视觉语言模型（VLM）带着动辄数千个图像切片词元与异构 ViT 编码器闯入了原本规整的语言推理流水线；另一方面，以深度推理（Test-Time Compute / Long CoT）为代表的长思维链模型动辄输出上万字思考过程，引发前所未有的“显存潮汐”与抢占风暴。我们该如何重构架构来驯服这两类前沿负载？请进入第 @sec-ch21 章。
+
+---
+
+## 本章习题 {#sec-ch20-exercises}
+
+1. **★ 位掩码显存与带宽精算**：`Llama-3` 词表大小为 $V = 128{,}256$。若采用 `uint32` 紧凑比特位掩码表示单条请求的合法词表集合，请精确计算单条请求位掩码所需的 `uint32` 元素个数与字节数（$\mathrm{KiB}$）。当单卡并发批大小 $B = 128$ 时，整批位掩码经由有效带宽 $40\,\mathrm{GB/s}$ 的 PCIe 5.0 拷贝至 GPU 显存的理论传输时间是多少微秒？
+2. **★★ 采样顺序反演陷阱**：假设当前步骤词表仅含 3 个词元 `["}", "the", "a"]`，原始 Logits 为 $[0.5, 4.0, 3.5]$，当前语法仅允许闭合括号 `"}"`。请分别计算：（1）先执行语法掩码再执行 Top-$k$（$k=2$）的结果；（2）错误地先执行 Top-$k$（$k=2$）再执行语法掩码的结果，并用数学公式说明为何第二种顺序必然导致采样器异常。
+3. **★★★ 扩展 `m5_production_sim.py` 验证嵌套数组 PDA 栈状态**：参考 `scripts/m5_production_sim.py` 中的 `MINI_STRUCTURED_VOCAB` 与 `_JSON_FSM_TRANSITIONS`，为工具调用增加一个可嵌套整数数组字段 `"ids":[1,[2,5]]`（需显式维护括号深度栈 `depth`），实现一个极简下推自动机并验证：当 `depth == 0` 与 `depth > 0` 时，上下文相关词元 `"]"` 与 `"}"` 的合法位掩码如何动态切换，而数字词元的静态掩码保持不变。
+
+## 延伸阅读
+
+- **XGrammar 零开销结构化引擎**：@dong2024xgrammar 完整阐述了上下文无关/相关词元分离、自适应位掩码存储、持久化执行栈与 CPU/GPU 异步重叠调度，是当前开源推理框架约束解码的事实标准参考。
+- **Outlines 有限状态机索引**：@willard2023outlines 系统提出了面向 BPE 词表的正则表达式转 FSM 预索引方法，是理解字符级语法到多字符词元映射的经典入门论文。
+- **SGLang 压缩有限状态机与 Jump-Forward**：@zheng2024sglang 不仅提出了 RadixAttention 前缀树缓存，还深入讨论了压缩 FSM 与跳跃解码在结构化 LLM 程序中的端到端加速效果。

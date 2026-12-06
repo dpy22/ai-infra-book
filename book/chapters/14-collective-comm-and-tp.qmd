@@ -1,0 +1,227 @@
+# 集合通信原语与节点内张量并行（TP / SP） {#sec-ch14}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已熟悉第 @sec-ch02 章中 Transformer 的多头注意力与 SwiGLU 前馈网络矩阵计算，以及第 @sec-ch05 章中单卡显存容量账本与带宽延迟下界的估算方法。
+
+经过第二篇（第 @sec-ch06 章至第 @sec-ch13 章）的全部单卡优化，我们已经把连续批处理、PagedAttention、FlashAttention、CUDA Graph、低比特量化与投机采样串联成了完整的单卡推理闭环。然而，只要模型参数规模跨越百亿门槛，单张 GPU 的显存容量与总带宽依然是一堵硬墙：`Llama-3-70B` 在原生 FP16 精度下仅权重便重达 $141.10\,\mathrm{GB}$（约 $131.41\,\mathrm{GiB}$），不仅无法装入单张 $80\,\mathrm{GiB}$ 数据中心显卡，即便单卡容得下，在 $3.35\,\mathrm{TB/s}$ 的 HBM 带宽上每吐出一个词元也必须耗费超过 $42\,\mathrm{ms}$。为了突破单卡的物理极限，必须把同一层内的巨型矩阵乘法切开，交给一台服务器内的多张 GPU 协同计算。
+
+多卡协同不可避免地引入跨卡数据交换。本章首先从零建立分布式推理的通信地基，系统拆解六大标准集合通信原语（Broadcast、Reduce、All-Gather、Reduce-Scatter、All-Reduce 与 All-to-All）及 $\alpha$-$\beta$ 通信代价模型；随后推演 Megatron-LM 列切分与行切分相互对消的代数结构、证明 SwiGLU 与多头注意力如何做到每层严格仅需 2 次 `All-Reduce`；最后直面工业部署中最棘手的三大现实边界——GQA 键值头整除律、序列并行（Sequence Parallelism）激活压缩，以及 NVLink 与 PCIe 之间超过一个数量级的延迟与带宽生死线。
+:::
+
+回顾第 @sec-ch05 章留下的显存全景账本，全书贯通的工业稠密标本 `Llama-3-70B`（$L = 80$ 层，$d_{\mathrm{model}} = 8{,}192$，$H_Q = 64$，$H_{\mathrm{KV}} = 8$，$d_{\mathrm{ffn}} = 28{,}672$）在 FP16 精度下仅模型静态权重就占据 **$141.10\,\mathrm{GB}$（$131.41\,\mathrm{GiB}$）**。哪怕将它放进数据中心顶级单卡 H100（$80\,\mathrm{GiB}$ HBM3），显存也会在模型加载阶段直接触发内存溢出（OOM）。就算我们将目光投向配备 $141\,\mathrm{GiB}$ 显存的 H200，第 @sec-ch04 章证明的单字解码带宽下界公式依然毫不留情：单卡每生成一个词元都必须把 $141.10\,\mathrm{GB}$ 权重完整扫过一遍，按 $3.35\,\mathrm{TB/s}$ 峰值带宽做理想 `[解析估算]`，纯读权耗时高达 $141.10 / 3{,}350 \approx 42.12\,\mathrm{ms}$，单用户吐字速率被死死钉在每秒不到 $24$ 个词元，更谈不上留出充足显存容纳长上下文 KV Cache。
+
+当单张芯片的容量与带宽同时触顶时，系统必须迈入第三篇的主题——**分布式多卡协同**。一种最直观的想法是把同一层内的巨型矩阵拆成 $N$ 块，分给同一台服务器里的 $N$ 张 GPU 并行计算，这就是**张量并行（Tensor Parallelism, TP）**。但在动手切矩阵之前，零基础读者必须先补齐一块不可或缺的前置拼图：多张 GPU 之间究竟靠哪些标准“邮政原语”来搬运与汇总张量，又该如何定量估算一次跨卡通信究竟会吃掉多少微秒？
+
+---
+
+## 六大集合通信原语与 $\alpha$-$\beta$ 代价模型 {#sec-ch14-collectives}
+
+在分布式 GPU 集群中，应用程序很少手工编写繁琐的点对点收发循环，而是调用底层通信库（如 NVIDIA 的 NCCL）提供的标准化**集合通信原语（Collective Communication Primitives）**。全书第三篇涵盖的 TP、SP、EP 与 CP 四大分布式并行范式，几乎全部由六种基础原语排列组合而成。
+
+假设同一通信组内有 $N$ 张对等的 GPU（编号 $0, 1, \dots, N-1$，常称为 Rank），每张卡持有规模为 $M$ 字节的全量或分片张量。**Broadcast（广播）**把单个根节点（如 GPU 0）持有的完整张量 $A$ 复制分发给其余 $N - 1$ 张卡，结束后每张卡都拥有相同的 $A$；它是张量并行中向各卡广播同一份词元索引或超参数的经典操作。与之互为镜像的是 **Reduce（单根规约）**，它收集全部 $N$ 张卡的局部张量 $A_0, \dots, A_{N-1}$，按指定结合运算（通常是逐元素求和或取最大值）汇总到单个根节点 GPU 0，其余卡不再保留结果。
+
+在大模型并行计算里，更常见的是所有卡地位对等、通信结束后每张卡都需要继续独立向下一层推进的场景，这就引出了四类全员参与的核心原语。**All-Gather（全收集）**假设每张卡初始仅持有完整张量的互不重叠的 $1/N$ 分片 $A_i$（大小 $M/N$），通信结束后每张卡都拼接出完整的全量张量 $[A_0, A_1, \dots, A_{N-1}]$（大小 $M$）。**Reduce-Scatter（规约散射）**恰好是它的逆向搭档：每张卡初始都持有一份完整大小的局部部分和张量（大小 $M$，沿某一维切成 $N$ 段），通信把各卡对应的第 $i$ 段求和规约后仅存放在 GPU $i$ 上，因此结束后每张卡只拿着最终总和的 $1/N$ 分片。**All-Reduce（全规约）**则把全部 $N$ 张卡的局部张量逐元素相加，并把完整的总和张量分发给每一张卡；从代数效果看，一次 `All-Reduce` 严格等价于先执行一次 `Reduce-Scatter` 再接一次 `All-Gather`！最后，**All-to-All（全交换洗牌）**像一场分布式矩阵转置：每张卡把自己的数据按目标卡号切成 $N$ 份，把第 $j$ 份定向发给 GPU $j$，同时接收所有其他卡发给自己的对应分片——这正是第 @sec-ch17 章专家并行（EP）和第 @sec-ch19 章 DeepSpeed-Ulysses 的通信心脏。
+
+![分布式推理六大集合通信原语：3 卡张量变换与单卡通信量公式](../assets/figures/ch14-collective-primitives.svg){#fig-ch14-collectives}
+
+理解了 @fig-ch14-collectives 中的语义后，如何定量估算任意一次集合通信的墙钟耗时？分布式系统广泛采用经典的 **$\alpha$-$\beta$ 通信代价模型（Hockney / Alpha-Beta Model）**。在物理总线上发送一段长度为 $m$ 字节的数据包，总耗时由两部分叠加而成：
+
+$$
+T_{\mathrm{msg}}(m) = \alpha_{\mathrm{step}} + \beta \cdot m = \alpha_{\mathrm{step}} + \frac{m}{B_{\mathrm{link}}}
+$$ {#eq-ch14-alpha-beta}
+
+其中，$\alpha_{\mathrm{step}}$ 代表单跳点对点通信的**固定起步延迟（Startup Latency）**，涵盖 CUDA 通信内核发射、链路握手、交换机跳数与协议栈开销，单位通常为微秒（$\mu\mathrm{s}$）；$\beta = 1 / B_{\mathrm{link}}$ 代表每字节的**传输倒数带宽**，$B_{\mathrm{link}}$ 为单卡有效单向注入带宽（如 H100 SXM5 的 NVLink 4.0 双向总带宽标称 $900\,\mathrm{GB/s}$，对应环形单向注入带宽 $B_{\mathrm{link}} = 450\,\mathrm{GB/s}$）。
+
+对于由 $N$ 张卡组成的集合通信，底层算法拓扑决定了步数与每卡注入字节数。工业界最经典的两大拓扑是**二项树（Binomial Tree）**与**逻辑单向环（Ring）**。二项树把同步步数压低至 $\lceil \log_2 N \rceil$，极适合小数据包场景；而针对大张量，**Ring 算法**把张量均分为 $N$ 块并让各卡同时只与左右邻居流水接力，彻底避开了单根节点的带宽瓶颈。
+
+以 **Ring All-Reduce** 为例，设全量张量大小为 $M$ 字节，算法严格分为两个对称阶段：第一阶段为 **Ring Reduce-Scatter**，各卡将自己的 $M$ 字节切为 $N$ 块（每块 $M/N$），沿单向环传递并累加 $N - 1$ 步，结束后每张卡都恰好集齐了其中 $1$ 块的最终全局和；第二阶段为 **Ring All-Gather**，各卡把自己算好的那 $1$ 块最终和继续沿环顺次广播 $N - 1$ 步，直至每张卡都收齐全部 $N$ 块。由此可得纯 Ring All-Reduce 的精确单卡注入数据量与 $\alpha$-$\beta$ 总耗时：
+
+$$
+V_{\mathrm{AR}} = 2 \cdot \frac{N - 1}{N} \cdot M, \qquad
+T_{\mathrm{Ring\text{-}AR}}(M) = 2(N - 1)\alpha_{\mathrm{step}} + 2 \cdot \frac{N - 1}{N} \cdot \frac{M}{B_{\mathrm{link}}}
+$$ {#eq-ch14-ring-ar}
+
+观察 @eq-ch14-ring-ar 中一个极为反直觉却决定系统生死的性质：当 $N$ 从 $8$ 增大到 $64$ 时，带宽项前的系数 $2(N-1)/N$ 从 $1.75$ 仅仅微升至 $1.97$，始终被锁死在常数上界 $2$ 之内——这就是 Ring 算法在大载荷下被称为**带宽最优（Bandwidth-Optimal）**的根源！可与此同时，纯环形的起步延迟项 $2(N-1)\alpha_{\mathrm{step}}$ 却随卡数 $N$ 线性膨胀。因此 NCCL 在运行时会根据载荷大小自动切换算法：小消息走对数步数的双二叉树（Double Binary Tree）甚至 NVSwitch 硬件多播（SHARP）以把整次调用的综合起步延迟压低为常数 $\alpha_{\mathrm{call}}$，大消息则走环形流水吃满全部物理带宽。
+
+::: {.callout-note title="动手算一算：8 卡 NVLink 4.0 上 64 MiB 张量的六大原语耗时"}
+我们用纯 Python 标准库脚本 `scripts/m4_distributed_sim.py` 对 $N = 8$ 张卡、全量张量 $M = 64\,\mathrm{MiB} = 67{,}108{,}864\,\mathrm{B}$、单步起步延迟 $\alpha_{\mathrm{step}} = 1.5\,\mu\mathrm{s}$、单向有效带宽 $B_{\mathrm{link}} = 450\,\mathrm{GB/s}$ 执行 `[解析估算]`：
+
+1. 对于 `All-Gather`、`Reduce-Scatter` 与均匀 `All-to-All`，步数均为 $N - 1 = 7$，单卡总注入流量为 $\frac{7}{8} \times 64 = \mathbf{56.00\,\mathrm{MiB}}$（$58{,}720{,}256\,\mathrm{B}$）。延迟项 $7 \times 1.5 = 10.50\,\mu\mathrm{s}$，带宽项 $58{,}720{,}256 / (450 \times 10^3) \approx 130.49\,\mu\mathrm{s}$，总计 **$140.99\,\mu\mathrm{s}$**。
+2. 对于纯 Ring `All-Reduce`，步数翻倍为 $2(N - 1) = 14$，单卡总注入流量为 $2 \times \frac{7}{8} \times 64 = \mathbf{112.00\,\mathrm{MiB}}$，延迟项 $21.00\,\mu\mathrm{s}$ 加带宽项 $260.98\,\mu\mathrm{s}$，总计 **$281.98\,\mu\mathrm{s}$**——精确等于一次 `Reduce-Scatter` 与一次 `All-Gather` 之和！
+3. 反观未流水化的二项树 `Broadcast` / `Reduce`，步数虽然只有 $\lceil \log_2 8 \rceil = 3$（延迟项仅 $4.50\,\mu\mathrm{s}$），但根节点与关键路径在每一步都要把完整的 $64\,\mathrm{MiB}$ 串行推向下游子树（关键路径累计传输 $3 \times 64 = \mathbf{192.00\,\mathrm{MiB}}$），带宽项高达 $3 \times 149.13 = 447.39\,\mu\mathrm{s}$，总耗时反而达到 **$451.89\,\mu\mathrm{s}$**。这也直观解释了为什么大张量必须切块流水，而小张量偏爱树形拓扑。
+:::
+
+| 集合通信原语 | 典型算法拓扑 | 步数 | 关键路径单卡流量 | 64 MiB 耗时（$N=8$, NVLink 4） | 推理典型应用场景 |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| `Broadcast` | 二项树 | $\lceil\log_2 N\rceil$ | $\lceil\log_2 N\rceil M$（根节点） | $451.89\,\mu\mathrm{s}$ | 词元 ID / 配置同步 |
+| `Reduce` | 二项树 | $\lceil\log_2 N\rceil$ | $\lceil\log_2 N\rceil M$（根节点） | $451.89\,\mu\mathrm{s}$ | 单根汇总统计量 |
+| `All-Gather` | 逻辑环 | $N - 1$ | $\frac{N-1}{N} M$ | $140.99\,\mu\mathrm{s}$ | SP 恢复全序列激活 |
+| `Reduce-Scatter` | 逻辑环 | $N - 1$ | $\frac{N-1}{N} M$ | $140.99\,\mu\mathrm{s}$ | SP / TP-EP 序列接缝 |
+| `All-Reduce` | 逻辑环 | $2(N - 1)$ | $2\frac{N-1}{N} M$ | $281.98\,\mu\mathrm{s}$ | TP 线性层部分和规约 |
+| `All-to-All` | 全互联交换 | $N - 1$ | $\frac{N-1}{N} M$ | $140.99\,\mu\mathrm{s}$ | MoE EP 与 Ulysses CP |
+
+: 六大集合通信原语在 $N=8$、$M=64\,\mathrm{MiB}$、$\alpha_{\mathrm{step}}=1.5\,\mu\mathrm{s}$、$B=450\,\mathrm{GB/s}$ 下的 $\alpha$-$\beta$ 对比（`[解析估算]`） {#tbl-ch14-collectives}
+
+---
+
+## 矩阵切分双子星：列切分与行切分 {#sec-ch14-col-row}
+
+手握集合通信工具箱后，我们回到核心问题：设输入张量为 $X \in \mathbb{R}^{B \times d_{\mathrm{in}}}$，线性层权重为 $W \in \mathbb{R}^{d_{\mathrm{in}} \times d_{\mathrm{out}}}$，如何把 $Y = X W$ 拆到 $N$ 张 GPU 上，同时保证最终数值分毫不差？矩阵乘法只有两种正交的切分方向：**列切分（Column Parallel Linear）**与**行切分（Row Parallel Linear）**。
+
+在**列切分**中，我们将权重矩阵 $W$ 沿着输出特征维度垂直切分为 $N$ 块互不重叠的子矩阵 $W = [W_1 \mid W_2 \mid \dots \mid W_N]$，每块形状为 $d_{\mathrm{in}} \times (d_{\mathrm{out}} / N)$。所有 GPU 都持有相同的完整输入 $X$，GPU $i$ 在本地闭门计算 $Y_i = X W_i \in \mathbb{R}^{B \times (d_{\mathrm{out}} / N)}$。由分块矩阵乘法规则直接可得：
+
+$$
+Y = X W = X \begin{bmatrix} W_1 & W_2 & \dots & W_N \end{bmatrix} = \begin{bmatrix} X W_1 & X W_2 & \dots & X W_N \end{bmatrix} = \begin{bmatrix} Y_1 & Y_2 & \dots & Y_N \end{bmatrix}
+$$ {#eq-ch14-col-parallel}
+
+列切分最大的美妙之处在于**前向计算过程严格零通信**：每张卡只需闷头算完自己那 $1/N$ 列输出即可；如果下游算子确实需要完整的 $Y$，才需要追加一次 `All-Gather` 把碎片拼合起来。
+
+在**行切分**中，我们将权重矩阵 $W$ 沿着输入特征维度水平切分为 $N$ 块，同时输入 $X$ 也必须沿对应的特征维切成 $N$ 段，$X = [X_1 \mid X_2 \mid \dots \mid X_N]$，其中 $X_i \in \mathbb{R}^{B \times (d_{\mathrm{in}} / N)}$ 且 $W_i \in \mathbb{R}^{(d_{\mathrm{in}} / N) \times d_{\mathrm{out}}}$。GPU $i$ 在本地用局部切片乘出完整输出宽度的部分和（Partial Sum）$O_i = X_i W_i \in \mathbb{R}^{B \times d_{\mathrm{out}}}$，最终通过一次跨卡 **`All-Reduce`（求和）** 还原完整结果：
+
+$$
+Y = X W = \begin{bmatrix} X_1 & X_2 & \dots & X_N \end{bmatrix} \begin{bmatrix} W_1 \\ W_2 \\ \vdots \\ W_N \end{bmatrix} = \sum_{i=1}^{N} X_i W_i = \sum_{i=1}^{N} O_i
+$$ {#eq-ch14-row-parallel}
+
+顺带一提，Transformer 入口处的词嵌入层（Embedding）与出口处的词表投影层（LM Head，$W_{\mathrm{vocab}} \in \mathbb{R}^{d_{\mathrm{model}} \times V}$，对于 `Qwen2.5` 词表 $V = 151{,}936$ 仅这一层 FP16 权重就超 $1\,\mathrm{GB}$）同样采用**词表并行（Vocabulary Parallelism）**：嵌入层按词表 ID 段行切分，查表后未命中区间置零再做一次 `All-Reduce`；LM Head 则按词表列切分，每张卡仅计算本地 $V/N$ 个候选词的 logits，再通过极轻量的全局最大值与求和规约（Online Softmax 或 `All-Gather` 采样所需区间）即可输出精确概率分布，避免在单卡上物化巨型词表权重。
+
+---
+
+## Megatron-LM 对消结构与“每层两次 All-Reduce”定律 {#sec-ch14-megatron}
+
+孤立地看，列切分输出是碎片、行切分输入要碎片，仿佛两层都躲不开通信。然而 @shoeybi2019megatron 在 Megatron-LM 中给出了极具巧思的**列-行对消结构**：只要让连续两层线性变换采用**“第一层列切分 + 第二层行切分”**的组合，第一层天然产出的通道切分输出，恰恰严丝合缝地充当了第二层行切分的通道切分输入，中间原本需要的 `All-Gather` 被彻底蒸发！
+
+让我们把这一法则落地到现代大语言模型（`Llama-3`、`Qwen2.5`）普遍采用的带门控 **SwiGLU 前馈网络**（@shazeer2020glu）上，严格验证为何三矩阵结构同样保持零中间通信。回顾第 @sec-ch02 章，SwiGLU 的计算公式为 $\mathrm{FFN}(X) = \big(\mathrm{SiLU}(X W_{\mathrm{gate}}) \odot (X W_{\mathrm{up}})\big) W_{\mathrm{down}}$。在 $N$ 卡张量并行下，将 $W_{\mathrm{gate}}$ 与 $W_{\mathrm{up}}$ 同步按列切分给各卡，每张 GPU $i$ 拿着广播的完整输入 $X$ 在本地算出宽为 $d_{\mathrm{ffn}} / N$ 的两段特征 $H_{g, i} = X W_{g, i}$ 与 $H_{u, i} = X W_{u, i}$。关键的数学性质在于：非线性激活函数 $\mathrm{SiLU}(\cdot)$ 与哈达玛逐元素乘积 $\odot$ 都是**严格逐元素局部封闭的运算**——第 $k$ 个通道的计算只依赖自己，完全不需要相邻通道的数据！因此每张卡可以在本地零通信地完成 $H_i = \mathrm{SiLU}(H_{g, i}) \odot H_{u, i} \in \mathbb{R}^{B \times (d_{\mathrm{ffn}} / N)}$。紧接着，$W_{\mathrm{down}}$ 按行切分，各卡本地乘出部分和 $O_i = H_i W_{\mathrm{down}, i} \in \mathbb{R}^{B \times d_{\mathrm{model}}}$，最后仅在整块 FFN 出口处触发全模块唯一一次 `All-Reduce` 求和：
+
+$$
+\mathrm{FFN}(X) = \sum_{i=1}^{N} \big(\mathrm{SiLU}(X W_{g, i}) \odot (X W_{u, i})\big) W_{\mathrm{down}, i}
+$$ {#eq-ch14-swiglu-tp}
+
+完全相同的对消哲学无缝复刻到了多头注意力（MHA / GQA）模块中。由于多头注意力的 $H_Q$ 个头在打分与加权聚合阶段彼此完全独立，只需把 $W_Q, W_K, W_V$ 按头维度执行**列切分**，让每张 GPU 独占 $H_Q / N$ 个注意力头；于是本地 QKV 投影、RoPE 旋转、FlashAttention 打分与加权求和全都在各卡内部闭门完成，跨卡通信量严格为零！直到最后的输出投影 $W_O$ 采用**行切分**，将各卡本地拼好的多头特征乘以对应的行分片 $W_{O, i}$，并在模块出口执行唯一一次 `All-Reduce` 求和即可还原完整的注意力层输出（如 @fig-ch14-megatron-cancel 所示）。
+
+```{mermaid}
+%%| label: fig-ch14-megatron-cancel
+%%| fig-cap: "Megatron-LM 列切分与行切分对消数据流：SwiGLU 与多头注意力均在出口仅发生 1 次 All-Reduce"
+flowchart LR
+    X["输入隐藏状态 X<br/>(各卡持有完整副本)"] --> COL0["GPU 0 列切分<br/>W_gate0, W_up0 (或 QKV0)"]
+    X --> COL1["GPU 1 列切分<br/>W_gate1, W_up1 (或 QKV1)"]
+    COL0 --> ACT0["本地逐元素激活 / 本地多头 Attention<br/>(跨卡通信 = 0)"]
+    COL1 --> ACT1["本地逐元素激活 / 本地多头 Attention<br/>(跨卡通信 = 0)"]
+    ACT0 --> ROW0["GPU 0 行切分<br/>W_down0 (或 W_O0) → 部分和 O0"]
+    ACT1 --> ROW1["GPU 1 行切分<br/>W_down1 (或 W_O1) → 部分和 O1"]
+    ROW0 --> AR["All-Reduce (Sum)<br/>O0 + O1"]
+    ROW1 --> AR
+    AR --> Y["完整输出 Y<br/>(残差相加与 RMSNorm 各卡本地完成)"]
+```
+
+::: {.callout-important title="工程要点：标准 Transformer 的每层两次 All-Reduce 定律"}
+在任意一个标准稠密 Transformer 层中，注意力模块在 $W_O$ 出口发生且仅发生 **1 次 `All-Reduce`**，前馈网络模块在 $W_{\mathrm{down}}$ 出口发生且仅发生 **1 次 `All-Reduce`**；每次规约后各卡都拿到了完全一致的全局隐藏状态，因此残差连接与 RMSNorm 可在本地镜像完成，无需额外同步。结论：**无论张量并行度 $\mathrm{TP}$ 设为 $2, 4$ 还是 $8$，每层前向传播严格发生 2 次 `All-Reduce`**——对 $80$ 层的 `Llama-3-70B` 而言，每生成一个词元都必须依次穿透整整 **$160$ 次** 跨卡同步！
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想：如果第一层改用行切分、第二层改用列切分会怎样？（点击展开解析）"}
+若反过来先对 $W_1$ 做行切分，各卡本地算出的只是部分和 $H_i = X_i W_{1, i}$。由于激活函数 $\sigma(\cdot)$ 是非线性的，一般有 $\sigma(H_1 + H_2) \neq \sigma(H_1) + \sigma(H_2)$！因此你被迫在激活函数**之前**就先做一次 `All-Reduce` 还原出完整的 $H$，才能正确计算 $\sigma(H)$；紧接着第二层列切分算完后，输出又成了碎片拼接，进入下一层残差与归一化前还得再做一次 `All-Gather`。原本 1 次通信平白翻倍成 2 次，彻底丧失对消红利。
+:::
+
+---
+
+## GQA 遇到张量并行的工程暗礁：整除律与头复制 {#sec-ch14-gqa-tp}
+
+在早期 MHA 模型中，Query 头数与 KV 头数相等，张量并行度只要整除 $H_Q$ 即可一路平分。然而第 @sec-ch04 章指出，现代大模型为了压低解码显存，几乎全线转向了**分组查询注意力（GQA）**（@ainslie2023gqa）。以 `Llama-3-70B` 为例，它拥有 $H_Q = 64$ 个查询头，却只保留了 **$H_{\mathrm{KV}} = 8$** 个键值头（每 $8$ 个 Q 头共享 $1$ 个 KV 头）。
+
+当我们试图将 `Llama-3-70B` 扩展到两台 8 卡服务器组成 $\mathrm{TP} = 16$ 时，一道尖锐的结构矛盾迎面撞来：每张卡分得 $64 / 16 = 4$ 个 Q 头没有问题，可 KV 头却变成了 $8 / 16 = \mathbf{0.5}$ 个！单个注意力头的内部维度（$d_h = 128$）在点积与 Softmax 归一化上是不可分割的整体，无法强行把半个头拆到两张卡上分别做 Softmax。
+
+打破这一困境的数学手段称为**头复制（KV Head Replication）**：将 $8$ 个 KV 头各自复制一份，让相邻的两张 GPU（如 GPU 0 与 GPU 1）共享同一个 KV 头 $K_0, V_0$，同时 GPU 0 负责查询头 $Q_{0\dots 3}$、GPU 1 负责查询头 $Q_{4\dots 7}$。许多初学者担心头复制会造成算力重复浪费，其实不然——两张卡虽然读取了同一份参考键值 $(K_0, V_0)$，但各自的查询探针 $Q_{0\dots 3}$ 与 $Q_{4\dots 7}$ 完全不同，所有 $64$ 个头的点积与加权乘加计算量依然被严格均分到 $16$ 张卡上，**浮点算力没有浪费哪怕一个 FLOP**。
+
+即便算力无损，主流推理引擎（如默认配置的 vLLM）在用户传入 `--tensor-parallel-size 16` 部署 $H_{\mathrm{KV}} = 8$ 的模型时，依然倾向于直接报错拦截并强制要求满足 **GQA 整除律**：$H_{\mathrm{KV}} \bmod \mathrm{TP} = 0$。背后的原因非常务实：首先，GQA 的立身之本是节省 KV Cache 显存，头复制会让每张卡缓存的 KV 副本翻倍膨胀，把多卡扩容换来的显存白白抵消掉一半；其次，PagedAttention 的跨卡块表元数据同步与 NCCL 对称规约在非整除拓扑下复杂度剧增；更致命的是，$\mathrm{TP} = 16$ 已经跨出了单台 8 卡 NVLink 服务器的物理边界，跨机 160 次 `All-Reduce` 延迟足以拖垮整个系统。因此工业界形成了一条清晰铁律：**单机内张量并行度最高对齐 $H_{\mathrm{KV}}$（通常 $\mathrm{TP} \le 8$），若仍需跨机扩展，请立刻切换至第 @sec-ch15 章的流水线并行（PP）或数据并行（DP）**。
+
+---
+
+## 序列并行（SP）与 NVLink vs PCIe 通信生死线 {#sec-ch14-sp-hardware}
+
+标准张量并行（TP）虽然切分了全部线性层权重与中间特征，但在 `All-Reduce` 之后的残差加法、RMSNorm 与输入缓存区域，每张 GPU 仍然保存着完整的 $[B \cdot S, d_{\mathrm{model}}]$ 激活张量副本。对于短序列 Decode，这部分显存微不足道；可一旦进入 $S = 32{,}768$ 甚至更长的 Prefill 阶段，被各卡重复存储的归一化与残差激活便成为不容忽视的显存黑洞。
+
+@korthikanti2023sequence 提出的**序列并行（Sequence Parallelism, SP）**给出了一个堪称“免费午餐”的绝妙解药：回想第 @sec-ch14-collectives 节的恒等式——一次 `All-Reduce` 在通信量上严格等于一次 `Reduce-Scatter` 加上一次 `All-Gather`！既然 RMSNorm、残差连接与 Dropout 都是沿序列位置逐词元完全独立的算子，我们干脆把 `All-Reduce` 拦腰拆开：在行切分线性层（$W_O$ 或 $W_{\mathrm{down}}$）出口处**只执行 `Reduce-Scatter`**，让每张卡仅规约得到序列的 $1/\mathrm{TP}$ 切片 $[B \cdot S / \mathrm{TP}, d_{\mathrm{model}}]$；随后在各自持有的序列分片上独立完成残差加法与 RMSNorm；直到进入下一组列切分线性层（QKV 或 Gate/Up）之前，再补发一次 **`All-Gather`** 恢复全序列输入。
+
+经 `scripts/m4_distributed_sim.py` `[解析估算]` 核算，对于 `Llama-3-70B`（$d_{\mathrm{model}} = 8{,}192$, FP16, $\mathrm{TP} = 8$）在 $S = 32{,}768$ 长上下文下的 $4$ 个关键复制激活张量，纯 TP 每张卡需要占用 **$2{,}048\,\mathrm{MiB}$**，开启 TP+SP 后立刻压降至 **$256\,\mathrm{MiB}$**（激活显存直降 **$87.5\%$**），而整个 Transformer 层的总通信字节数严格保持不变——不仅一分钱通信带宽都没多花，而且它所留下的序列分片接口，还将在第 @sec-ch17 章自然无缝地对接 MoE 专家并行的 `All-to-All` 分发！
+
+然而，无论 TP 还是 TP+SP，其性能天花板最终都死死系于一条冷酷的硬件物理生死线：**片间互联拓扑**。为了评估真实 NCCL 引擎（小包启用树形/NVSwitch 多播压低起步延迟、大包走环形流水吃满带宽）在 `Llama-3-70B`（$L = 80$ 层，$160$ 次 `All-Reduce`，$\mathrm{TP} = 8$，载荷 $M = B \cdot S \times 8{,}192 \times 2\,\mathrm{B}$）上的端到端开销，我们将单次全规约的综合起步延迟记为集总参数 $\alpha_{\mathrm{call}}$（区别于 @eq-ch14-ring-ar 中纯逻辑环的 $2(N-1)\alpha_{\mathrm{step}}$ 串行跳数），建立工程等效模型 $T_{\mathrm{AR}}(M) = \alpha_{\mathrm{call}} + 2 \cdot \frac{N - 1}{N} \cdot \frac{M}{B_{\mathrm{link}}}$。对比三种典型机内互联——数据中心专用 **NVLink 4.0（H100 SXM5，单向 $450\,\mathrm{GB/s}$ / 双向 $900\,\mathrm{GB/s}$，NVSwitch 辅助单次起步 $\alpha_{\mathrm{call}} = 1.5\,\mu\mathrm{s}$）**、主流服务器 **PCIe 5.0 x16（有效单向 $56\,\mathrm{GB/s}$，$\alpha_{\mathrm{call}} = 12.0\,\mu\mathrm{s}$）** 以及消费级/旧款服务器 **PCIe 4.0 x16（有效单向 $28\,\mathrm{GB/s}$，$\alpha_{\mathrm{call}} = 20.0\,\mu\mathrm{s}$）**。令等效模型中带宽耗时等于单次综合起步延迟 $\alpha_{\mathrm{call}}$，立即可解出延迟受限区与带宽受限区的**转折载荷拐点 $M^*$**：
+
+$$
+M^* = \frac{\alpha_{\mathrm{call}} \cdot B_{\mathrm{link}}}{2 \cdot \frac{N - 1}{N}}
+$$ {#eq-ch14-crossover}
+
+代入三套硬件参数 `[解析估算]` 可得：NVLink 4.0、PCIe 5.0 与 PCIe 4.0 的拐点 $M^*$ 均落在 **$312 \sim 377\,\mathrm{KiB}$** 之间，对于 `Llama-3-70B`（单 Token 占 $16\,\mathrm{KiB}$）恰好对应约 **$20 \sim 24$ 个词元**！同时也能清楚核对两张表的口径关系：在 $M = 64\,\mathrm{MiB}$ 下，@tbl-ch14-collectives 按纯逻辑环 $14\alpha_{\mathrm{step}} = 21.0\,\mu\mathrm{s}$ 算得单次 $281.98\,\mu\mathrm{s}$，而下面 @tbl-ch14-interconnect 按 NVSwitch 集总起步 $\alpha_{\mathrm{call}} = 1.5\,\mu\mathrm{s}$ 算得单次 $262.48\,\mu\mathrm{s}$（$160$ 次合计 $41.997\,\mathrm{ms}$），两者带宽主体同为 $260.98\,\mu\mathrm{s}$。由此可见，推理的两个阶段呈现截然相反的通信物理形态：在单用户 Decode（$B \cdot S = 1$，$M = 16\,\mathrm{KiB}$）下，超过 $95\%$ 的通信时间全被起步延迟 $\alpha_{\mathrm{call}}$ 牢牢统治，系统处于纯粹的**延迟受限（Latency-bound）**区；而进入长输入 Prefill（$B \cdot S = 4{,}096$，$M = 64\,\mathrm{MiB}$）后，超过 $98\%$ 的耗时全由带宽决定，系统彻底转入**带宽受限（Bandwidth-bound）**区。
+
+![Llama-3-70B（80 层，TP=8）：NVLink 4.0 与 PCIe 4.0/5.0 通信延迟生死线](../assets/figures/ch14-nvlink-vs-pcie-latency.svg){#fig-ch14-nvlink-pcie}
+
+| 同步词元数 $B \cdot S$ | 单次载荷 $M$ | NVLink 4.0（80 层） | PCIe 5.0（80 层） | PCIe 4.0（80 层） | 物理主导机制 |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| $1$ | $16\,\mathrm{KiB}$ | $0.250\,\mathrm{ms}$ | $2.002\,\mathrm{ms}$ | $3.364\,\mathrm{ms}$ | 延迟受限（$> 95\%$ 为 $\alpha_{\mathrm{call}}$） |
+| $8$ | $128\,\mathrm{KiB}$ | $0.322\,\mathrm{ms}$ | $2.575\,\mathrm{ms}$ | $4.511\,\mathrm{ms}$ | 延迟主导过渡区 |
+| $32$ | $512\,\mathrm{KiB}$ | $0.566\,\mathrm{ms}$ | $4.541\,\mathrm{ms}$ | $8.443\,\mathrm{ms}$ | 跨过拐点 $M^*$ |
+| $128$ | $2.0\,\mathrm{MiB}$ | $1.545\,\mathrm{ms}$ | $12.406\,\mathrm{ms}$ | $24.172\,\mathrm{ms}$ | 带宽受限起势 |
+| $512$ | $8.0\,\mathrm{MiB}$ | $5.460\,\mathrm{ms}$ | $43.863\,\mathrm{ms}$ | $87.086\,\mathrm{ms}$ | 强带宽受限 |
+| $4{,}096$ | $64.0\,\mathrm{MiB}$ | $41.997\,\mathrm{ms}$ | $337.464\,\mathrm{ms}$ | $674.289\,\mathrm{ms}$ | 带宽死锁（鸿沟 $16.1\times$） |
+
+: `Llama-3-70B`（$L = 80$, $\mathrm{TP} = 8$, 共 $160$ 次 `All-Reduce`）在不同机内互联下的单步累积通信耗时（`scripts/m4_distributed_sim.py` `[解析估算]`） {#tbl-ch14-interconnect}
+
+对照 @fig-ch14-nvlink-pcie 与 @tbl-ch14-interconnect，工业界那句著名的部署准则便有了铁一般的定量依据——**无 NVLink，不搞大 TP**。在 NVLink 4.0 上，单词元解码的 $160$ 次同步仅消耗 $0.250\,\mathrm{ms}$，在大模型数毫秒的读权计算中几乎隐身；即便在 $4{,}096$ 词元 Prefill 下，总通信也控制在 $42\,\mathrm{ms}$ 以内且可与计算流水重叠。反观缺乏专用高速桥接的 PCIe 4.0 主板，单词元同步税便跃升至 $3.364\,\mathrm{ms}$（慢 $13.5\times$），$4{,}096$ 词元 Prefill 通信更是暴涨至骇人的 **$674.29\,\mathrm{ms}$**（慢 **$16.1\times$**），昂贵的张量核心绝大部分时间都在饥饿等待主板总线！
+
+---
+
+## 可复现数值验证：张量并行零误差等价检验 {#sec-ch14-experiments}
+
+为了在代码层面亲手确认 Megatron-LM 列切分与行切分的代数等价性，本仓库提供了两份无 GPU 即可运行的纯 Python 验证脚本：`scripts/tp_toy_demo.py`（双卡 MLP 教学微例）与 `scripts/m4_distributed_sim.py`（4 卡 SwiGLU 与多头因果注意力完整验证）。以下代码片段摘自 `scripts/tp_toy_demo.py` 的核心切分逻辑：
+
+```python
+# 模式一：单卡标准计算（输入 X: [1, 4], W1: [4, 8], W2: [8, 4]）
+Y_single = F.relu(X @ W1) @ W2
+
+# 模式二：双卡张量并行（TP = 2）
+W1_col0, W1_col1 = W1[:, :4], W1[:, 4:]     # 第 1 层按列切分
+H0 = F.relu(X @ W1_col0)                     # 卡 0 本地计算与激活（零通信）
+H1 = F.relu(X @ W1_col1)                     # 卡 1 本地计算与激活（零通信）
+W2_row0, W2_row1 = W2[:4, :], W2[4:, :]     # 第 2 层按行切分
+O0, O1 = H0 @ W2_row0, H1 @ W2_row1         # 各卡本地计算部分和
+Y_tp = O0 + O1                               # 出口唯一一次 All-Reduce Sum
+```
+
+运行 `scripts/tp_toy_demo.py` 与 `scripts/m4_distributed_sim.py` 得到的 `[数值验证]` 实测输出如下：
+
+```text
+# 1. scripts/tp_toy_demo.py (TP=2 MLP 基准)
+【单卡计算结果】 : [[-0.29637  0.43521  0.6259   0.23866]]
+【两卡并行结果】 : [[-0.29637  0.43521  0.6259   0.23866]]
+【最大绝对误差】 : 0.0000000000e+00
+
+# 2. scripts/m4_distributed_sim.py (TP=4 SwiGLU + 4-Head Causal Attention)
+SwiGLU Max Abs Diff    : 1.1102230246e-16
+Attention Max Abs Diff : 1.6653345369e-16
+```
+
+无论是双卡标准 MLP（误差精确为 $0$），还是四卡三矩阵 SwiGLU 与四头因果注意力（最大绝对误差仅为 $1.11 \times 10^{-16}$ 与 $1.67 \times 10^{-16}$，即 IEEE 754 双精度浮点运算的机器舍入下界），两组验证均证明列-行对消结构在数学上绝对无损。
+
+---
+
+## 本章小结与下章导航 {#sec-ch14-summary}
+
+本章为全书第三篇的分布式并行体系打下了两块最核心的基石。我们先从六大集合通信原语与 $\alpha$-$\beta$ 通信模型出发，看清了 Ring 算法为何能以近乎恒定的 $2M$ 带宽开销支撑多卡规约，同时也暴露了小数据包在起步延迟 $\alpha$ 面前的脆弱性；随后我们推导了 Megatron-LM 列切分与行切分的对消结构，证明了 SwiGLU 与多头注意力均可将同步次数锁死在每层严格 2 次 `All-Reduce`，并用序列并行（SP）无额外带宽成本地把长上下文激活显存压低了 $1/\mathrm{TP}$。
+
+然而，本章后半段揭示的两道物理边界——**GQA 键值头整除律**与 **NVLink 节点内互联生死线**——也划定了张量并行不可逾越的疆界：在一台 8 卡 NVLink 服务器内部，$\mathrm{TP} = 8$ 是压低单请求延迟的绝佳利器；可一旦模型体量暴涨到像 `Llama-3-405B` 那样连整台 8 卡服务器（$640\,\mathrm{GiB}$）都装不下时，跨机强开 $\mathrm{TP} = 16$ 会立刻在 GQA 整除与数百次跨机 `All-Reduce` 延迟墙上撞得粉碎。当模型跨越单机边界时，我们需要换一种截然不同的切分维度——按网络层数纵向接力，这就是第 @sec-ch15 章的**流水线并行（Pipeline Parallelism）**。
+
+---
+
+## 本章习题 {#sec-ch14-exercises}
+
+1. **★ 六大原语 $\alpha$-$\beta$ 手算**：设集群有 $N = 4$ 张 GPU，单向有效互联带宽 $B = 200\,\mathrm{GB/s}$，单步起步延迟 $\alpha_{\mathrm{step}} = 2.0\,\mu\mathrm{s}$，待同步张量全量大小 $M = 16\,\mathrm{MiB}$（按 $1\,\mathrm{MiB} = 1{,}048{,}576\,\mathrm{B}$ 核算）。请分别计算 Ring `All-Gather`、Ring `Reduce-Scatter` 与 Ring `All-Reduce` 的步数、单卡注入字节数以及总耗时（单位：$\mu\mathrm{s}$），并验证恒等式 $T_{\mathrm{AR}} = T_{\mathrm{RS}} + T_{\mathrm{AG}}$。
+2. **★ SwiGLU 切分错误诊断**：某工程师在实现张量并行 SwiGLU 时，误将 $W_{\mathrm{gate}}$ 按列切分、将 $W_{\mathrm{up}}$ 按行切分，随后直接对两者的局部输出做逐元素哈达玛积。请从张量维度与代数含义两方面指出该实现为何会立刻报错或算出错误结果。
+3. **★★ 拐点载荷与 PCIe 升级收益核算**：根据 @eq-ch14-crossover，若将一台 8 卡服务器从 PCIe 4.0（有效单向 $28\,\mathrm{GB/s}$，$\alpha_{\mathrm{call}} = 20\,\mu\mathrm{s}$）升级为 PCIe 5.0（有效单向 $56\,\mathrm{GB/s}$，$\alpha_{\mathrm{call}} = 12\,\mu\mathrm{s}$），请分别核算 `Llama-3-70B`（$80$ 层，$\mathrm{TP} = 8$）在单词元解码（$M = 16\,\mathrm{KiB}$）与长输入 Prefill（$B \cdot S = 2{,}048$，$M = 32\,\mathrm{MiB}$）下的 80 层总通信耗时加速比，并解释为何解码提速显著小于 Prefill 提速。
+4. **★★ 词表并行 LM Head 的分布式 Softmax 通信量**：对于词表规模 $V = 151{,}936$ 的 `Qwen2.5-7B`，在 $\mathrm{TP} = 4$ 且 $B = 32$ 的 Decode 步中，对比两种输出采样方案的单步通信字节数：（a）先执行 `All-Gather` 汇聚全词表 FP16 logits 再在本地采样；（b）每张卡先计算本地 $V / 4$ 词表的局部最大值与指数和，利用分布式 Online Softmax 仅归约两个标量完成全局归一化（或在 Greedy Decoding 下仅归约每卡本地 `(max_val, argmax_id)`）。
+5. **★★★ 序列并行（SP）与通信计算重叠（TP Overlap）**：即使开启了 SP，每次 `All-Gather` 与 `Reduce-Scatter` 依然落在关键路径上。请设计一种将大批量 Prefill 激活沿序列维切分为 $K$ 个微块（Micro-chunks）的异步流水策略，说明如何在 GPU 上同时执行第 $k$ 块的列切分 GEMM 与第 $k+1$ 块的 `All-Gather`（以及第 $k-1$ 块的 `Reduce-Scatter`），并分析该优化在 $B = 1$ 单请求 Decode 阶段为何几乎失效。
+
+---
+
+## 延伸阅读
+
+- **Megatron-LM 张量并行奠基论文**：@shoeybi2019megatron 首次系统提出 Transformer 的列-行对消切分与每层两次 `All-Reduce` 结构，奠定了大模型节点内并行的事实标准。
+- **三维混合并行与通信分析**：@narayanan2021megatron 详细推导了 TP、PP 与 DP 的协同扩展公式与硬件通信瓶颈，是连接本章与第 @sec-ch15 章的必读文献。
+- **序列并行（SP）原论文**：@korthikanti2023sequence 论证了将 `All-Reduce` 拆分为 `Reduce-Scatter + All-Gather` 对消除冗余激活显存与降低重计算开销的决定性价值。

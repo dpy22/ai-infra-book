@@ -1,0 +1,49 @@
+# 配套代码与实验复现指南 {#sec-appendix-repro}
+
+本书的所有实测数据、数值等价性检验与离散事件仿真均与配套开源工程仓库 `inference-lab` 保持同步。仓库采用双环境隔离设计，避免推理引擎复杂的 CUDA/PyTorch 依赖污染日常 Python 开发工具链。
+
+## 一、 环境拓扑与入口命令
+
+- **主环境（`.venv`）**：运行代码检查、单元测试、HTTP 流式压测客户端与轻量仿真脚本；不直接导入 `torch` 或 `vllm`。
+- **GPU 子环境（`runtimes/vllm/.venv`）**：独立锁定 PyTorch 与 vLLM，仅在显式执行真实 GPU 诊断或服务命令时通过隔离环境变量拉起子进程。
+
+常用公开入口命令汇总如下：
+
+```bash
+# 1. 安装并校验主环境（CPU 可运行）
+make setup
+make check        # 格式检查、ruff 静态检查、mypy 严格类型检查与 pytest 单元测试
+make doctor       # 检查本地主环境，不联网、不触发 GPU
+
+# 2. 安装并验证真实 GPU 环境（需具备 NVIDIA GPU 与驱动）
+make setup-gpu
+make doctor-gpu   # 执行驱动探针与真实 CUDA 矩阵乘法校验
+make smoke-gpu    # 拉取固定小模型、启动 API、验证普通与 SSE 流式响应并自动清理
+
+# 3. 运行本书配套基准与书籍校验
+make bench-gpu        # 测量长短 Prompt 的 TTFT 与 ITL
+make bench-cache-gpu  # 测量前缀缓存命中与引擎底层 /metrics 计数
+make bench-batch-gpu  # 对比串行 FIFO 与连续批处理的吞吐差异
+make book-check       # 校验全书章节结构、BibTeX 引用与出版合规规范
+```
+
+## 二、 教学仿真与数值验证脚本
+
+无 GPU 的纯 CPU 环境（含普通笔记本电脑与 GitHub Actions）即可运行全部核心教学验证与矢量配图脚本：
+
+- **Transformer 注意力、RoPE 与解码采样验证（`scripts/ch02_transformer_sim.py`）**：复现 4 词因果自注意力权重、前缀因果不变性、RoPE 相对位置旋转不变性与 5 词采样策略分布；
+- **Roofline、KV 容量与解码批处理解析仿真（`scripts/m1_roofline_memory_sim.py`）**：计算 RTX 4070 Laptop 与 H100 双硬件屋顶拐点、三大标本模型 KV 体积、单卡四部分显存账本与曲棍球棒吞吐曲线，并由 `scripts/generate_m1_figures.py` 自动生成第一篇全部矢量 SVG 配图；
+- **连续批处理、PagedAttention、FlashAttention 与融合算子验证（`scripts/m2_serving_kernels_sim.py`）**：复现静态/连续批处理时空排程、Swap vs Recompute 抢占临界边界、Chunked Prefill 权衡、PagedAttention 碎片与 CoW 块数精算、分块 Online Softmax 与 FlashDecoding Split-K 数值等价检验以及 CPU 发射墙与算子融合带宽模型，并由 `scripts/generate_m2_figures.py` 自动生成第二篇上（第 6–9 章）矢量 SVG 配图；
+- **量化、FP8 细粒度缩放与投机采样数值验证（`scripts/m3_quant_spec_sim.py`）**：复现对称/非对称 INT4 离群值刻度坍塌与分组隔离、GPTQ 二阶海森 Cholesky 补偿（及与显式求逆的严格等价）、AWQ 6.93 倍误差优化、H100 上 W4A16 与 W8A8 Roofline 交汇点、SmoothQuant 难度迁移、FP8 `E4M3/E5M2` 与 DeepSeek-V3 `1x128`/`128x128` 块缩放、KV 量化误差、投机拒绝采样分布等价及 Medusa/EAGLE 树状注意力掩码等价检验，并由 `scripts/generate_m3_figures.py` 自动生成第 10–12 章矢量 SVG 配图；
+- **单卡 Mini-vLLM 教学闭环引擎（`scripts/mini_vllm_demo.py`）**：纯 Python 标准库实现的单进程单卡推理引擎，串联 `Sequence`/`SequenceGroup`、`BlockManager`（分页块表、写时复制与 LRU 前缀缓存）、`ContinuousScheduler`（早退出、动态插队、Chunked Prefill 预算与重计算抢占）及分页因果注意力 `ModelRunner`，并通过单元测试验证与无分页单请求基线的逐词元精确一致；
+- **张量并行与超长上下文分布式仿真（`scripts/tp_toy_demo.py`、`scripts/m4_distributed_sim.py`）**：验证列/行切分与 SwiGLU/多头注意力零误差等价性、六大集合通信原语 $\alpha$-$\beta$ 代价模型、NVLink 4.0 vs PCIe 4.0/5.0 通信曲线与拐点、序列并行（SP）激活显存缩减，以及 1M 上下文显存核算、DeepSpeed-Ulysses 与 Ring Attention（含 Zig-Zag 条带对称均衡）的精确数值等价检验与扩展边界，并由 `scripts/generate_m4_figures.py` 自动生成第三篇（第 14–19 章）全部矢量 SVG 配图；
+- **流水线气泡与 PD 算传重叠仿真（`scripts/pd_pp_sim.py`）**：复现 `PP=4` 微批次气泡公式 $\frac{P-1}{P-1+M}$ 演化与 `Llama-3-70B` 80 层 10K 上下文逐层 KV 传输延迟隐藏率（400 Gbps 下达 $98.75\%$）；
+- **MoE 专家并行仿真（`scripts/moe_ep_sim.py`）**：验证 `Dispatch` / `Combine` 数值等价、`Reduce-Scatter + All-Gather = All-Reduce` 集合恒等式、Decode 高并发专家命中率平摊退化、TBO 双微批重叠（10 层隐藏 $97.50\%$）及 EPLB 长尾负载均衡收益；
+- **MLA 矩阵吸收验证（`scripts/mla_absorption_sim.py`）**：验证含解耦 RoPE 的朴素解压路径与矩阵吸收路径的数值完全等价性（误差 $1.11 \times 10^{-16}$），以及 DeepSeek-V3 尺度下 $56.9\times$ KV 显存与解码带宽双压缩账本；
+- **生产系统工程全链路仿真（`scripts/m5_production_sim.py`）**：复现工具调用 JSON 轻量有限状态机（FSM）、XGrammar 静动词表分离位掩码严格等价性、`151,936` 词表压缩位掩码与 CPU/GPU 异步重叠、Jump-Forward 跳跃解码（节省 $71.4\%$ 步数）、VLM 动态切片与 EPD 干扰隔离、长思维链（Long CoT）潮汐显存与零抢占护栏、Best-of-$N$/MCTS 分页写时复制共享、多副本集群网关路由离散仿真（无状态轮询 vs 纯亲和 vs KV-Aware 有界负载）、三级 KV 缓存池（HBM/DRAM/NVMe）、潮汐 PD 弹性角色切换、泊松到达双 SLA Goodput 帕累托前沿及 $8 \times \text{H100}$ 单位词元成本模型，并由 `scripts/generate_m5_figures.py` 自动生成第四篇（第 20–23 章）全部矢量 SVG 配图。
+
+## 三、 实验边界与复现注意事项
+
+1. **首次预热分离**：真实 GPU 实验须严格区分首次模型下载、首次内核编译（JIT / CUDA Graph 捕获）与正式稳定态基准测量。
+2. **平台差异说明**：在 WSL2 等虚拟化环境下，主机固定页内存（Pinned Memory）与部分跨进程拓扑特性可能受限，进行跨机器性能对比时应显式注明硬件型号、驱动版本、量化精度与并发数。
+3. **版本锁定原则**：本仓库通过锁文件固定 Python 与框架版本，实验报告建议同步记录代码提交哈希与锁文件状态以确保可复现性。

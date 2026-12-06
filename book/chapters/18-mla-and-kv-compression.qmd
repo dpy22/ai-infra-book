@@ -1,0 +1,218 @@
+# 极限显存压缩：DeepSeek MLA、矩阵吸收与解耦 RoPE {#sec-ch18}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请确保已掌握第 @sec-ch02 章中的多头注意力与旋转位置编码（RoPE）、第 @sec-ch08 章中的 FlashAttention 片上分块与访存墙分析，以及第 @sec-ch17 章关于 MoE Decode 迫切需要超高并发批大小（$B \in [512, 2{,}048]$）的核心结论。
+
+在第 @sec-ch17 章中，我们看到现代细粒度 MoE 架构把 Transformer 层的“下半场（FFN）”算力压到了极致，代价是必须靠上千路并发 Decode 才能平摊全部专家的权重读取。可一旦并发批大小拉到上百乃至上千，Transformer 层的“上半场（Attention）”立刻变成全新的显存黑洞：以 $L = 61$ 层、$H = 128$ 头的 DeepSeek-V3 尺度为例，哪怕采用 `Llama-3` 风格的 GQA-8，在 $B = 128, S = 32{,}768$ 下 KV Cache 依然高达 $1{,}048\,\mathrm{GB}$，瞬间撑爆一整台 8 卡 H100 服务器！
+
+有没有办法在保留全部 $128$ 个注意力头独立视角的前提下，把 KV Cache 压缩超过 $50$ 倍？把 KV 压缩成低秩潜在向量后，如果每次解码都要乘以 $128$ 组升维矩阵解压回 HBM，岂不是把省下来的带宽又全赔了进去？当旋转位置编码（RoPE）硬生生插在 Query 与 Key 之间阻断了矩阵结合律时，又该如何优雅化解？本章将一步步推演 DeepSeek 的**多头潜在注意力（Multi-head Latent Attention, MLA）**、**矩阵吸收（Matrix Absorption）**与**解耦 RoPE（Decoupled RoPE）**，并横向审视滑动窗口注意力（SWA）与跨层 KV 共享等压缩路线的适用边界。
+:::
+
+回顾第 @sec-ch17 章末尾留下的系统张力：为了喂饱拥有 $256$ 个路由专家的 MoE 前馈网络，线上推理集群必须将 Decode 并发批大小推高至数百甚至上千。然而，与所有请求共享同一份 MoE 静态权重截然不同，注意力层的 **KV Cache 随批大小 $B$ 与上下文长度 $S$ 呈冷酷的双线性膨胀（$\propto B \cdot S$）**。如果注意力层的显存账单压不下来，再精妙的 MoE 路由与专家并行都会因为装不下并发请求的上下文而沦为无米之炊。
+
+---
+
+## MHA、MQA 与 GQA 的“容量—表达力”零和困境 {#sec-ch18-mha-gqa-dilemma}
+
+要看清注意力显存危机的代数根源，先以标准多头注意力（MHA）在 DeepSeek-V3 尺度（$H = 128$ 个注意力头，单头维度 $d_h = 128$，层数 $L = 61$）下的存储账本做一笔 `[解析估算]`。在标准 MHA 中，每个词元的隐层状态 $h_t \in \mathbb{R}^{1 \times d_{\mathrm{model}}}$ 经 $W_K, W_V$ 投影后被劈分为 $128$ 组完全独立的 Key 与 Value，每层单个词元需要持久化缓存的元素数高达：
+
+$$
+N_{\mathrm{MHA\text{-}128}} = 2 \times H \times d_h = 2 \times 128 \times 128 = \mathbf{32{,}768\;\text{元素/词元/层}}
+$$ {#eq-ch18-mha-elems}
+
+在 FP16（$2\,\mathrm{B}$）精度与 $L = 61$ 层下，仅仅 $1$ 个词元的 KV Cache 就重达 $61 \times 32{,}768 \times 2 \approx 4.0\,\mathrm{MB}$；若并发 $B = 128$ 条 $32\mathrm{K}$ 上下文请求，全局 KV 显存池将飙升至骇人的 **$16{,}767.6\,\mathrm{GB}$**（需要超过 $26$ 台 8 卡 H100 才仅仅装得下缓存！）。
+
+为削减这笔天文数字，工业界此前先后走过两条剪头路线：**MQA（Multi-Query Attention）**（@shazeer2019fast）强制全部 $128$ 个查询头共享唯一 $1$ 组 Key 与 Value（$256$ 元素/词元/层），虽把显存骤降 $128\times$，却因过度剥夺各头独立的键值子空间导致长程推理精度显著下降；折中方案 **GQA（Grouped-Query Attention）**（@ainslie2023gqa）将 $128$ 个查询头分成 $8$ 组（GQA-8，每 $16$ 个查询头共享 $1$ 组 KV，$2{,}048$ 元素/词元/层），将显存压缩为 MHA-128 的 $1/16$。
+
+可即便如此，GQA 依然困在**“容量 vs 表达力”的零和博弈**里：一方面，组内 $16$ 个查询头被迫共享完全相同的键值投影，削弱了多头注意力原本丰富的差异化视角；另一方面，在 $B = 128, S = 32{,}768, L = 61$ 的 DeepSeek-V3 负载下，GQA-8 的 KV 显存池依然高达 **$1{,}048.0\,\mathrm{GB}$**——远远超出一台 8 卡 H100（$640\,\mathrm{GB}$）的物理容量上限。工业界迫切需要一种既保留 $128$ 头独立表达力、又把显存压至远低于 GQA-8 的全新代数结构。
+
+---
+
+## 低秩联合投影与朴素解压的带宽陷阱 {#sec-ch18-low-rank-trap}
+
+DeepSeek-V2（@deepseek2024v2）与 DeepSeek-V3（@deepseek2024v3）提出的**多头潜在注意力（Multi-head Latent Attention, MLA）**，从第一性原理跳出了“削减头数”的旧框架。它敏锐地指出：标准 MHA 虽然为 $128$ 个头分别存了 $32{,}768$ 个 KV 元素，但这些高维张量全都是从同一个输入隐状态 $h_t \in \mathbb{R}^{1 \times d_{\mathrm{model}}}$ 线性映射出来的，在信息论上存在巨大的**低秩冗余**。
+
+::: {.callout-tip title="核心直觉：只存一份高浓缩联合档案，而非 128 份全尺寸复印件"}
+标准 MHA 相当于为 $128$ 位审稿专家提前印制 $128$ 份厚重的全尺寸 K/V 副本并塞满档案室；GQA 则是强迫每 $16$ 位专家合看同一份副本。MLA 换了一种思路：在 HBM 档案室里，每个词元只保存**一份高度浓缩的 $512$ 维联合潜在向量（Latent Vector） $c_t^{\mathrm{KV}}$**；而当每位专家需要审阅历史信息时，再通过各自专属的升维投影矩阵 $W_{\mathrm{UK}}^{(h)}, W_{\mathrm{UV}}^{(h)}$ 将其展开为 $128$ 个彼此独立的特征视角！
+:::
+
+形式化地，对于第 $t$ 个词元的隐状态 $h_t \in \mathbb{R}^{1 \times d_{\mathrm{model}}}$，MLA 通过一个全头共享的降维投影矩阵 $W_{\mathrm{DKV}} \in \mathbb{R}^{d_{\mathrm{model}} \times d_c}$（DeepSeek-V3 中取 $d_c = 512$），将其联合压缩为低秩潜在向量，并在显存中**仅持久化缓存**历史序列的潜在矩阵 $C_{\mathrm{KV}} \in \mathbb{R}^{S \times 512}$：
+
+$$
+c_t^{\mathrm{KV}} = h_t W_{\mathrm{DKV}} \in \mathbb{R}^{1 \times d_c}, \qquad
+K^{(h)} = C_{\mathrm{KV}} W_{\mathrm{UK}}^{(h)} \in \mathbb{R}^{S \times d_h}, \qquad
+V^{(h)} = C_{\mathrm{KV}} W_{\mathrm{UV}}^{(h)} \in \mathbb{R}^{S \times d_h}
+$$ {#eq-ch18-mla-proj}
+
+由于每个注意力头 $h \in \{1, \dots, 128\}$ 仍拥有专属的升维矩阵 $W_{\mathrm{UK}}^{(h)}, W_{\mathrm{UV}}^{(h)} \in \mathbb{R}^{512 \times 128}$，MLA 完整保留了 $128$ 个头各自独立的多子空间表达力，实际建模效果甚至优于传统 MHA 与 GQA。
+
+然而，如果推理引擎的实现停留在 @eq-ch18-mla-proj 的字面流程——每次 Decode 步先把缓存的 $C_{\mathrm{KV}} \in \mathbb{R}^{S \times 512}$ 读出来，乘以 $128$ 组升维矩阵在显存中还原出庞大的 $K^{(h)}, V^{(h)} \in \mathbb{R}^{S \times 128}$，再去算标准 MHA——就会瞬间掉入**朴素解压（Naive Decompression）陷阱**！
+
+还原后的全尺寸 $K, V$ 体积高达 $S \times 32{,}768$ 个元素，远远装不进片上 SRAM 而被迫写回片外 HBM。其恶果极其惨烈：虽然静态显存池确实从 $16{,}767.6\,\mathrm{GB}$ 降到了 $294.7\,\mathrm{GB}$，但每步 Decode 的 HBM 访存流量却又被打回 MHA-128 的原形（单请求高达 **$130{,}996.5\,\mathrm{MB}$**），同时还要对全部 $S$ 个历史词元反复执行 $O(S \cdot H \cdot d_c \cdot d_h)$ 的额外解压矩阵乘！低秩压缩省下的带宽红利被朴素解压彻底反噬归零。
+
+---
+
+## 矩阵吸收（Matrix Absorption）的结合律推演与 FlashMLA {#sec-ch18-absorption}
+
+真正把 MLA 从纸面构想变成推理工程奇迹的，是一条大学一年级线性代数里最朴素、却在系统中威力无穷的定理——**矩阵乘法结合律 $(AB)C = A(BC)$**。
+
+先暂且搁置位置编码（下一节专门攻克），观察 Decode 阶段生成第 $t$ 个词元时的注意力计算：此时单头查询向量仅仅是一个**单行向量** $q_t^{(h)} \in \mathbb{R}^{1 \times d_{\mathrm{nope}}}$（$d_{\mathrm{nope}} = 128$），而历史潜在缓存矩阵 $C_{\mathrm{KV}} \in \mathbb{R}^{S \times d_c}$ 拥有长达数万的行数 $S$。既然我们无论如何都不想把升维矩阵 $W_{\mathrm{UK}}^{(h)}$ 与 $W_{\mathrm{UV}}^{(h)}$ 乘在长达 $S$ 行的 $C_{\mathrm{KV}}$ 上，那就利用结合律改写括号位置，把它们**分别“吸收”到单行 Query 侧与单行输出侧**！
+
+首先看 **K 分支矩阵吸收**。在朴素路径中，我们先计算 $K^{(h)} = C_{\mathrm{KV}} W_{\mathrm{UK}}^{(h)}$，再计算点积 $q_t^{(h)} (K^{(h)})^\top$。展开转置并挪动括号：
+
+$$
+q_t^{(h)} \left(K^{(h)}\right)^\top
+= q_t^{(h)} \left(C_{\mathrm{KV}} W_{\mathrm{UK}}^{(h)}\right)^\top
+= q_t^{(h)} \left(W_{\mathrm{UK}}^{(h)}\right)^\top C_{\mathrm{KV}}^\top
+= \underbrace{\left(q_t^{(h)} \left(W_{\mathrm{UK}}^{(h)}\right)^\top\right)}_{\tilde{q}_t^{(h)} \in \mathbb{R}^{1 \times d_c}} C_{\mathrm{KV}}^\top
+$$ {#eq-ch18-absorb-k}
+
+观察括号挪动前后计算量的天壤之别：原本要对 $S$ 行历史向量升维；吸收后，只需把**唯一一行** $[1, 128]$ 的 $q_t^{(h)}$ 乘以 $[128, 512]$ 的 $(W_{\mathrm{UK}}^{(h)})^\top$ 得到吸收查询向量 $\tilde{q}_t^{(h)} \in \mathbb{R}^{1 \times 512}$（计算量与上下文长度 $S$ 完全无关！），然后直接与压缩缓存 $C_{\mathrm{KV}}^\top$ 做内积打分！更妙的是，因为 $q_t^{(h)} = h_t W_Q^{(h)}$（或经由低秩查询投影 $c_t^Q W_{\mathrm{UQ}}^{(h)}$），在模型加载启动时甚至可以直接离线把权重预乘合并为 $\widetilde{W}_Q^{(h)} = W_{\mathrm{UQ}}^{(h)} (W_{\mathrm{UK}}^{(h)})^\top$，实现**零运行时开销的静态 K 吸收**！
+
+紧接着看 **V 分支矩阵吸收**。设经 Softmax 归一化后的注意力概率行向量为 $a^{(h)} \in \mathbb{R}^{1 \times S}$。朴素路径先把 $S$ 行历史向量升维成 $V^{(h)} = C_{\mathrm{KV}} W_{\mathrm{UV}}^{(h)}$ 再加权求和；同样应用结合律把 $W_{\mathrm{UV}}^{(h)}$ 移出对历史序列的加权求和之外：
+
+$$
+o_t^{(h)}
+= a^{(h)} V^{(h)}
+= a^{(h)} \left(C_{\mathrm{KV}} W_{\mathrm{UV}}^{(h)}\right)
+= \underbrace{\left(a^{(h)} C_{\mathrm{KV}}\right)}_{u_t^{(h)} \in \mathbb{R}^{1 \times d_c}} W_{\mathrm{UV}}^{(h)}
+$$ {#eq-ch18-absorb-v}
+
+这一挪括号同样化繁为简：先直接在压缩空间对 $C_{\mathrm{KV}}$ 加权浓缩出**单个** $[1, 512]$ 的潜在汇总向量 $u_t^{(h)}$，最后仅对这唯一一行乘一次 $W_{\mathrm{UV}}^{(h)}$（甚至进一步与输出投影 $W_O^{(h)}$ 合并为 $\widetilde{W}_O^{(h)} = W_{\mathrm{UV}}^{(h)} W_O^{(h)}$）即可还原最终的隐层输出！
+
+把 @eq-ch18-absorb-k 与 @eq-ch18-absorb-v 拼在一起，一个极具美感的物理真相浮出水面：
+
+$$
+o_t^{(h)} = \left[\operatorname{softmax}\!\left(\frac{\tilde{q}_t^{(h)} C_{\mathrm{KV}}^\top}{\sqrt{d}}\right) C_{\mathrm{KV}}\right] W_{\mathrm{UV}}^{(h)}
+$$ {#eq-ch18-flashmla}
+
+在矩阵吸收完成后，底层注意力内核里根本不再存在独立的 $K^{(h)}$ 与 $V^{(h)}$，全部 $128$ 个查询头共享读取**同一份 $512$ 维的 $C_{\mathrm{KV}}$ 同时充当 Key 与 Value**！换言之，MLA 在 Decode 阶段的底层计算在硬件上严格等价于一个**头宽 $d = 512$、键值头数为 $1$ 的单头 MQA**——由 DeepSeek 开源的定制内核 **FlashMLA**（借鉴第 @sec-ch08 章的分块与 Split-K 思想，针对 Hopper 架构与分页块表极致优化）一气呵成执行，让显存容量与 Decode 访存流量双双暴降数十倍！
+
+---
+
+## 旋转位置编码冲突与解耦 RoPE（Decoupled RoPE） {#sec-ch18-decoupled-rope}
+
+然而，刚走到终点线前，第 @sec-ch02 章学过的**旋转位置编码（RoPE）**（@su2024roformer）突然横空出世，一刀斩断了上面的结合律魔法！
+
+原因在代数上一眼便知：如果像传统模型那样直接对升维后的 $K^{(h)}$ 施加依赖历史位置 $m$ 的正交旋转矩阵 $R_m \in \mathbb{R}^{d_h \times d_h}$，则当前位置 $t$ 的查询与历史位置 $m$ 的键的内积会变成：
+
+$$
+\left(R_t q_t^{(h)\top}\right)^\top \left(R_m (W_{\mathrm{UK}}^{(h)})^\top (c_m^{\mathrm{KV}})^\top\right)
+= q_t^{(h)} \underbrace{R_t^\top R_m}_{R_{m - t}} (W_{\mathrm{UK}}^{(h)})^\top (c_m^{\mathrm{KV}})^\top
+$$ {#eq-ch18-rope-conflict}
+
+致命的冲突就在中间那个随历史位置 $m$ 不断变化的旋转矩阵 $R_{m - t}$：一般矩阵乘法**不满足交换律**（更何况 $(W_{\mathrm{UK}}^{(h)})^\top \in \mathbb{R}^{128 \times 512}$ 连方阵都不是），你绝不可能把 $R_{m - t}$ 越过 $(W_{\mathrm{UK}}^{(h)})^\top$ 挪到右边去！只要 RoPE 混在低秩通道里，$(W_{\mathrm{UK}}^{(h)})^\top$ 就无法脱离位置 $m$ 被吸收进单行 $q_t^{(h)}$，矩阵吸收链条瞬间断裂！
+
+DeepSeek 给出的解法干净利落得如同外科手术——**解耦 RoPE（Decoupled RoPE）**：既然位置旋转和低秩吸收水火不容，那就把 Query 与 Key 明确拆成互不干扰的两条正交分支（完整双分支解码数据流见 @fig-ch18-mla-absorption）。第一条是**无位置编码的内容分支（No-RoPE, NoPE）**，每个头占 $d_{\mathrm{nope}} = 128$ 维，完全不施加 RoPE，因此毫无障碍地套用 @eq-ch18-absorb-k 静态吸收进 $512$ 维的共享压缩矩阵 $C_{\mathrm{KV}}$；第二条是**独立缓存的共享位置分支（RoPE）**，每层仅额外分配一个极窄的 $d_R = 64$ 维投影 $W_{\mathrm{KR}} \in \mathbb{R}^{d_{\mathrm{model}} \times 64}$，直接从隐状态算出**全部 $128$ 个头共享**的位置键，提前做好位置 $m$ 的旋转 $k_m^R = \mathrm{RoPE}(h_m W_{\mathrm{KR}}, m) \in \mathbb{R}^{1 \times 64}$ 并持久化存入缓存；每个查询头也对应算出自己的 $64$ 维位置查询 $q_{t, \mathrm{rope}}^{(h)} = \mathrm{RoPE}(h_t W_{\mathrm{QR}}^{(h)}, t)$。
+
+```{mermaid}
+%%| label: fig-ch18-mla-absorption
+%%| fig-cap: "DeepSeek MLA 矩阵吸收与解耦 RoPE（512 维低秩内容 + 64 维共享位置）双分支解码数据流"
+flowchart LR
+    HT["历史词元隐状态 h_m"] --> DKV["共享降维 W_DKV<br/>→ 压缩缓存 c_m^KV (512 维)"]
+    HT --> WKR["共享位置键 W_KR + RoPE(m)<br/>→ 位置缓存 k_m^R (64 维)"]
+    Q["当前 Decode 词元 h_t"] --> QN["内容分支 q_nope (128 维/头)<br/>矩阵吸收 W_UK^T → q_tilde (512 维/头)"]
+    Q --> QR["位置分支 q_rope + RoPE(t)<br/>(64 维/头)"]
+    DKV -->|"直接内积 (零解压)"| SCORE["总注意力打分<br/>(q_tilde · c_m^KV + q_rope · k_m^R) / sqrt(192)"]
+    QN --> SCORE
+    WKR --> SCORE
+    QR --> SCORE
+    SCORE -->|"Softmax 权重 a_h"| AGG["压缩空间加权求和<br/>u_h = a_h C_KV (单行 512 维)"]
+    DKV --> AGG
+    AGG --> UV["单行升维与融合<br/>u_h (W_UV W_O)"]
+```
+
+最终，两个分支在拼接空间上的注意力打分自然裂解为两项内积之和：
+
+$$
+\mathrm{Score}_{t, m}^{(h)} = \frac{1}{\sqrt{d_{\mathrm{nope}} + d_R}} \left(\tilde{q}_{t, \mathrm{nope}}^{(h)} \cdot c_m^{\mathrm{KV}} + q_{t, \mathrm{rope}}^{(h)} \cdot k_m^R\right)
+$$ {#eq-ch18-final-score}
+
+现在核对 DeepSeek-V3 每个词元在单层中需要存入 HBM 的总元素数：
+
+$$
+N_{\mathrm{MLA}} = d_c + d_R = 512 + 64 = \mathbf{576\;\text{元素/词元/层}}
+$$ {#eq-ch18-mla-total}
+
+对比 MHA-128 的 $32{,}768$ 个元素，压缩比高达 **$32{,}768 / 576 \approx 56.9\times$**（显存仅剩原基线的 **$1.76\%$**），甚至比 GQA-8 的 $2{,}048$ 个元素再压缩了 **$3.56\times$**——而且每个词元全 $61$ 层（FP16）仅占 $61 \times 576 \times 2 = 70{,}272\,\mathrm{B} \approx \mathbf{68.6\,\mathrm{KiB}}$！
+
+::: {.callout-note collapse="true" title="停下来想一想：在 Prefill 阶段，矩阵吸收是不是也比朴素解压更快？（点击展开解析）"}
+恰恰相反！在 Decode 阶段查询长度 $q_{\mathrm{len}} = 1$，处于访存受限区，矩阵吸收把 HBM 读流量砍掉 $56.9\times$ 带来压倒性优势；可到了计算受限的 Prefill 阶段（$q_{\mathrm{len}} = S$，如 $32\mathrm{K}$），如果强行采用矩阵吸收，每个 Query 头的维度会从 $d_{\mathrm{nope}} + d_R = 192$ 膨胀为 $d_c + d_R = 576$，使得 $Q K^\top$ 矩阵乘的计算量暴涨 $3\times$、$A V$ 的计算量更暴涨 $512 / 128 = \mathbf{4\times}$！因此工业级 MLA 引擎（如 vLLM、SGLang、DeepSeek 推理服务）都会在内部做**阶段动态路由**：Prefill（计算受限）走标准解压 + FlashAttention 压低总 FLOPs，Decode（访存受限）切换至矩阵吸收 + FlashMLA 压榨 HBM 带宽！
+:::
+
+---
+
+## 横向视野：注意力显存压缩技术图谱 {#sec-ch18-horizontal-comparison}
+
+MLA 通过“层内单头低秩投影 + 结合律吸收”在**不丢弃任何历史词元信息**的前提下实现了 $56.9\times$ 的无损架构压缩，但它并非工业界压缩 KV Cache 的唯一技术路线。为了帮助系统工程师建立完整的选型视野，我们需要将 MLA 与另外两条极具代表性的架构级压缩路线横向并置对比。
+
+第一条路线是**滑动窗口注意力（Sliding Window Attention, SWA）**，以 Mistral 7B（@jiang2023mistral）及 Gemma 2/3 为典型代表。SWA 规定每个词元在单层内只关注最近 $W$ 个历史词元（如 $W = 4{,}096$），超出窗口的早期 KV Cache 直接从显存环形缓冲区中覆写淘汰，从而把每层的 KV 显存上限严格锁死在常数 $O(W)$，彻底消除了显存随上下文长度 $S$ 线性爆炸的隐患（信息仍可通过多层堆叠的感受野间接向后传递，第 $L$ 层理论感受野达 $L \cdot W$）。然而纯 SWA 存在明显的硬伤：对于超长文档中相隔数万字的精确“大海捞针”检索任务，经由多层隐状态接力传递的早期细节会不可避免地衰减丢失。因此现代工程多将其改造为**混合注意力（Hybrid Attention）**——例如每隔 $3 \sim 5$ 层局部 SWA（或线性注意力 / 状态空间模型 Mamba）才插入 $1$ 层全局完整注意力（Full Attention），在大幅压低整网平均 KV 显存的同时守住长程精确召回能力。
+
+第二条路线是**跨层 KV 共享（Cross-Layer KV Sharing）**，代表架构为 **CLA（Cross-Layer Attention）**（@brandon2024cla）与微软的 **YOCO（You Only Cache Once）**（@sun2024yoco）。如果说 GQA 是在**同一层的多个头之间**共享 KV，MLA 是在**同一层内部通过低秩潜空间**共享 KV，那么 CLA 和 YOCO 则是沿网络**深度（层间）**做共享：CLA 让相邻的每 $2 \sim 4$ 个 Transformer 层直接复用前一层已经算好的 KV Cache，使全网总 KV 体积再折半或缩至四分之一；YOCO 更进一步采用“自解码器 + 交叉解码器”两段式结构，前半段层采用高效滑动/线性注意无需全局缓存，只在中间层生成唯一一份全局 KV Cache 并供后半段全部层交叉复用，把 KV 显存与层数 $L$ 彻底解耦！
+
+| 压缩技术路线 | 压缩维度 | 代表模型 / 论文 | 典型 KV 压缩倍率 | 长程精确召回能力 | 核心工程代价与适用场景 |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| GQA | 层内跨头共享 | `Llama-3` / `Qwen2.5` | $4\times \sim 16\times$ | 强（全历史保留） | 生态最成熟，超高并发下容量仍吃紧 |
+| MLA（矩阵吸收） | 层内低秩联合压缩 | `DeepSeek-V2/V3` | $\approx 56.9\times$ | 极强（全历史多头） | 需定制 FlashMLA 与 Prefill/Decode 双路径 |
+| SWA / 混合注意力 | 序列时间维截断 | `Mistral` / 混合模型 | $O(S) \to O(W)$ | 纯 SWA 弱，混合态强 | 极度适合超长流式窗口，纯 SWA 损精确召回 |
+| CLA / YOCO | 深度跨层共享 | CLA / YOCO | $2\times \sim L\times$ | 中强（视共享深度） | 需从零预训练，与 GQA/量化正交可叠加 |
+
+: 主流架构级注意力 KV 显存压缩路线横向对比 {#tbl-ch18-compression-compare}
+
+从 @tbl-ch18-compression-compare 可以看出，这些架构优化与第 @sec-ch11 章的 **FP8 / INT4 KV 量化**几乎完全正交：在 DeepSeek-V3 等超大规模生产部署中，甚至可以将 MLA 与 FP8 KV 量化进一步叠加，把单条超长上下文请求的显存成本压榨至近乎理论物理极限。
+
+---
+
+## 可复现数值验证：矩阵吸收零误差与 DeepSeek-V3 尺度账本 {#sec-ch18-experiments}
+
+仓库配套的纯 Python 验证脚本 `scripts/mla_absorption_sim.py` 执行了两组核心 `[数值验证]`。第一组（`[Exp 1]`）在 $S = 100, d_{\mathrm{model}} = 64, H = 4, d_{\mathrm{nope}} = 16, d_R = 8, d_c = 24$ 下同时运行包含完整解耦 RoPE 的朴素解压路径与矩阵吸收路径；第二组（`[Exp 2]`）严格按 DeepSeek-V3 结构参数（$L = 61$ 层、$H = 128$ 头、FP16、高并发 $B = 128$、上下文 $S = 32{,}768$）核算四种方案的 KV 显存池与单请求 Decode 读流量：
+
+```text
+[Exp 1] MLA Matrix Absorption + Decoupled RoPE Equivalence Check
+  Config: S=100, d_model=64, heads=4, d_nope=16, d_rope=8, d_c=24
+  Naive Decompressed KV Elements : 12800
+  MLA Absorbed Cached Elements   : 3200
+  KV Cache Reduction Ratio       : 75.00%
+  Max Abs Diff (Naive vs Absorb) : 1.1102230246e-16
+```
+
+`[Exp 1]` 证实：在引入完整多头与解耦 RoPE 后，零解压的矩阵吸收路径与朴素解压路径的最大绝对误差仅为 **$1.1102230246 \times 10^{-16}$**（双精度机器零下界），数学上严格等价。`[Exp 2]` 的 DeepSeek-V3 全尺度定量结果汇总于 @tbl-ch18-scaling 与 @fig-ch18-comparison：
+
+| 注意力架构方案 | 元素/词元/层 | KV 总显存池（GB） | 单请求 Decode 读流量（MB） | 相对 MHA 压缩比 |
+| :--- | :---: | :---: | :---: | :---: |
+| `MHA-128`（基线） | $32{,}768$ | $16{,}767.6$ | $130{,}996.5$ | $1.0\times$ |
+| `GQA-8`（Llama-3 风格） | $2{,}048$ | $1{,}048.0$ | $8{,}187.3$ | $16.0\times$ |
+| `MLA`（朴素解压路径） | $576$ | $294.7$ | $130{,}996.5$ | $56.9\times$ |
+| `MLA`（矩阵吸收 / FlashMLA） | $576$ | $294.7$ | $2{,}302.7$ | $56.9\times$ |
+
+: DeepSeek-V3 尺度（$L = 61$, FP16, $B = 128, S = 32{,}768$）四类注意力方案显存池与解码读流量实算对比（`scripts/mla_absorption_sim.py` `[数值验证]`） {#tbl-ch18-scaling}
+
+![DeepSeek-V3 尺度（L=61, FP16, B=128, S=32K）：四类注意力 KV 容量与解码带宽对照](../assets/figures/ch18-mla-kv-comparison.svg){#fig-ch18-comparison}
+
+对比 @fig-ch18-comparison 左右两栏，MLA 的系统级威力一目了然：在左栏显存池中，GQA-8（$1{,}048.0\,\mathrm{GB}$）依然远超单台 8 卡 H100（$640\,\mathrm{GB}$）红线，而 MLA 将整套池子一举压缩至 **$294.7\,\mathrm{GB}$**（压缩 $56.9\times$），为第 @sec-ch17 章渴望的高并发 MoE 调度腾出了宝贵空间；在右栏解码读流量中，朴素解压 MLA 的单请求读取高达 $130{,}996.5\,\mathrm{MB}$、与 MHA-128 毫无二致，唯有启动矩阵吸收后，单请求读流量才同步暴跌至 **$2{,}302.7\,\mathrm{MB}$**（带宽压力同样下降 $56.9\times$）！
+
+---
+
+## 本章小结与下章导航 {#sec-ch18-summary}
+
+本章拆解了现代大模型“上半场（Attention）”极限显存压缩的核心数学与系统设计。针对 GQA 在容量与多头表达力之间的零和困境，MLA 用 $512$ 维低秩联合潜在向量 $c_t^{\mathrm{KV}}$ 取代了 $32{,}768$ 维全尺寸键值缓存，借矩阵乘法结合律把 $W_{\mathrm{UK}}^\top$ 与 $W_{\mathrm{UV}}$ 彻底吸收到单行查询与单行输出侧（演化为等效 $512$ 维单头 MQA 的 FlashMLA 内核），并用 $64$ 维共享解耦 RoPE 支路巧妙化解位置旋转冲突，最终实现了容量与解码带宽同步压缩 $56.9\times$ 的惊人突破；随后我们横向比较了 SWA / 混合注意力与 CLA / YOCO 等不同压缩维度的适用边界。
+
+至此，我们已经能够高效部署高达 $671\mathrm{B}$ 参数的 MoE + MLA 超大模型。但在第三篇的最后一站，还剩下一个足以击穿所有既有并行维度的极端场景：**当用户发来的不是几千条短对话，而是单条长度高达 100 万词元（1M Context）的整座代码库或小时级长视频时，单张 GPU 连这一条序列的激活与 KV 都装不下，且 TP 早已撞上头数与跨机上限——该怎么办？** 第 @sec-ch19 章，我们将步入沿时间序列维度跨卡切分的终极战场：**Context Parallelism、DeepSpeed-Ulysses 与 Ring Attention**。
+
+---
+
+## 本章习题 {#sec-ch18-exercises}
+
+1. **★ MLA 压缩比与 FP8 叠加容量手算**：已知 DeepSeek-V3 参数为 $L = 61, H = 128, d_h = 128, d_c = 512, d_R = 64$。请核算：（a）FP16 下单条 $128\mathrm{K}$（$131{,}072$ 词元）请求的 MLA KV Cache 占用多少 $\mathrm{GiB}$？（b）若采用混合精度压缩——对 $512$ 维的 $c_t^{\mathrm{KV}}$ 量化为 FP8（$1\,\mathrm{B}$/元素，忽略极小缩放因子），而对精度敏感的 $64$ 维位置键 $k_t^R$ 保留 FP16（$2\,\mathrm{B}$/元素）——单条 $128\mathrm{K}$ 请求的 KV 体积将进一步降至多少 $\mathrm{GiB}$，相对 FP16 MHA-128 的总压缩比达到多少倍？
+2. **★ 结合律吸收的 FLOPs 对比（Decode vs Prefill）**：忽略位置分支，设单头 $d_{\mathrm{nope}} = 128, d_c = 512$，历史上下文长度为 $S = 32{,}768$。对于单个注意力头，分别计算在（a）Decode 阶段（$q_{\mathrm{len}} = 1$）与（b）Prefill 阶段（$q_{\mathrm{len}} = S$）下，“朴素解压 $K, V$ 再算注意力”与“矩阵吸收路径”的浮点运算量（FLOPs，每次乘加记 $2$ FLOPs），并解释为何两者在两个阶段的优劣恰好完全反转。
+3. **★★ Attention DP 与 Attention TP 在 MLA 下的 KV 冗余核算**：在 `Llama-3-70B`（GQA-8）上开启 $\mathrm{TP} = 8$ 时，每个头分给一张卡，总 KV Cache 零冗余。但在矩阵吸收后的 MLA 中，全部 $128$ 个查询头共享同一份 $576$ 维潜在缓存。假设有一台 8 卡 H100 服务器，每张卡刨除权重后剩余 $30\,\mathrm{GiB}$ 可用 KV 显存，请求上下文长度统一为 $S = 65{,}536$（FP16 MLA 单条约 $4.29\,\mathrm{GiB}$）。请对比该 8 卡节点在 Attention 层采用 **$\mathrm{TP} = 8$**（每卡被迫复制完整 $576$ 维缓存）与采用 **$\mathrm{DP} = 8$**（每卡独立承接不同请求）所能承载的最大并发请求总数，从而解释 DeepSeek 在 Attention 层弃用 TP 转投 DP 的物理根源。
+4. **★★ 混合注意力（SWA + Full Attention）显存账本**：某 $64$ 层大模型每层配置 $H_{\mathrm{KV}} = 8, d_h = 128$（FP16）。架构采用 $3:1$ 混合注意力布局——每 $4$ 层中有 $3$ 层采用窗口大小 $W = 4{,}096$ 的滑动窗口注意力（SWA），仅 $1$ 层保留全上下文全局注意力。请计算在输入长度 $S = 131{,}072$（$128\mathrm{K}$）时，该混合模型单请求的 KV Cache 总量（$\mathrm{GiB}$）及相较全层全局注意力的显存节省比例。
+5. **★★★ PagedAttention 中 $512 + 64$ 异构缓存的物理块布局设计**：在 vLLM / SGLang 等分页引擎中实现 MLA 时，每个词元包含 $512$ 维 $c_m^{\mathrm{KV}}$ 与 $64$ 维 $k_m^R$。对比两种物理块表组织方式：（a）拼接为单个连续 $576$ 维块存放；（b）拆分为独立的 $512$ 维内容块池与 $64$ 维位置块池。请从 GPU 内存对齐（$128\,\mathrm{B}$ 缓存行与 Tensor Core 瓦片对齐）、单次访存地址计算以及“对 $c_m^{\mathrm{KV}}$ 量化为 FP8 而对 $k_m^R$ 保持 BF16”的混合精度灵活性三个维度进行工程权衡。
+
+---
+
+## 延伸阅读
+
+- **DeepSeek-V2（MLA 提出论文）**：@deepseek2024v2 首次提出低秩键值联合压缩、矩阵吸收推导与解耦 RoPE 架构。
+- **DeepSeek-V3 技术报告**：@deepseek2024v3 进一步展示了 MLA 与大规模 MoE、Attention DP 及定制 FlashMLA 内核的协同部署实践。
+- **横向压缩文献**：关于滑动窗口注意力、跨层 KV 共享与单次缓存架构，推荐延伸阅读 Mistral 7B（@jiang2023mistral）、Cross-Layer Attention（@brandon2024cla）与 YOCO（@sun2024yoco）。

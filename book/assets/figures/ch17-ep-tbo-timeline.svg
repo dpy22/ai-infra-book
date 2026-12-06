@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="450" viewBox="0 0 840 450" role="img" aria-label="MoE 专家并行单批串行与双微批算传重叠 TBO 时序图">
+  <title>MoE 专家并行单批串行与双微批算传重叠 TBO 时序图</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="838" height="448" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="34" class="title">MoE 专家并行（EP）算传重叠：单批串行（14.0 ms）vs 双微批 TBO（9.5 ms / 稳态 8.0 ms）</text>
+  <text x="28" y="54" class="subtitle">[离散仿真] 单层基准 Attn=4, Dispatch=3, MoE=4, Combine=3 ms；10 层连跑隐藏率达 97.50%（1.72x）</text>
+  <rect x="26" y="74" width="788" height="126" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="40" y="96" class="label-bold" fill="#be123c">A. 单批次串行（Serial 1-Batch）：Compute 流与 RDMA NIC 流交替停等</text>
+  <text x="800" y="96" text-anchor="end" class="mono" fill="#be123c">单层 14.00 ms | 暴露通信 6.00 ms</text>
+  <text x="112" y="131" text-anchor="end" class="mono">Compute</text>
+  <text x="112" y="169" text-anchor="end" class="mono">RDMA NIC</text>
+  <rect x="122.0" y="114" width="179.7" height="26" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="211.9" y="131" text-anchor="middle" class="mono">Attn (4.0)</text>
+  <rect x="301.7" y="152" width="134.8" height="26" rx="3" fill="#fee2e2" stroke="#be123c" stroke-width="1.2"/>
+  <text x="369.1" y="169" text-anchor="middle" class="mono">Dispatch (3.0)</text>
+  <rect x="436.5" y="114" width="179.7" height="26" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="526.4" y="131" text-anchor="middle" class="mono">MoE GEMM (4.0)</text>
+  <rect x="616.3" y="152" width="134.8" height="26" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="683.7" y="169" text-anchor="middle" class="mono">Combine (3.0)</text>
+  <rect x="26" y="216" width="788" height="176" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="40" y="238" class="label-bold" fill="#0f766e">B. 双微批算传重叠（TBO 2-Batch）：MB0/MB1 错位咬合，8.0 ms 接下层</text>
+  <text x="800" y="238" text-anchor="end" class="mono" fill="#0f766e">单层 9.50 ms | 隐藏 75%</text>
+  <text x="112" y="275" text-anchor="end" class="mono">Compute</text>
+  <text x="112" y="315" text-anchor="end" class="mono">RDMA NIC</text>
+  <rect x="122.0" y="258" width="89.9" height="26" rx="3" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.2"/>
+  <text x="166.9" y="275" text-anchor="middle" class="mono" font-size="10">MB0 Attn</text>
+  <rect x="211.9" y="258" width="89.9" height="26" rx="3" fill="#bfdbfe" stroke="#1e40af" stroke-width="1.2"/>
+  <text x="256.8" y="275" text-anchor="middle" class="mono" font-size="10">MB1 Attn</text>
+  <rect x="301.7" y="258" width="89.9" height="26" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.2"/>
+  <text x="346.7" y="275" text-anchor="middle" class="mono" font-size="10">MB0 MoE</text>
+  <rect x="391.6" y="258" width="89.9" height="26" rx="3" fill="#ddd6fe" stroke="#5b21b6" stroke-width="1.2"/>
+  <text x="436.5" y="275" text-anchor="middle" class="mono" font-size="10">MB1 MoE</text>
+  <rect x="211.9" y="298" width="67.4" height="26" rx="3" fill="#dcfce7" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="245.6" y="315" text-anchor="middle" class="mono" font-size="10">MB0 Disp</text>
+  <rect x="301.7" y="298" width="67.4" height="26" rx="3" fill="#d1fae5" stroke="#047857" stroke-width="1.2"/>
+  <text x="335.4" y="315" text-anchor="middle" class="mono" font-size="10">MB1 Disp</text>
+  <rect x="391.6" y="298" width="67.4" height="26" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.2"/>
+  <text x="425.3" y="315" text-anchor="middle" class="mono" font-size="10">MB0 Comb</text>
+  <rect x="481.5" y="298" width="67.4" height="26" rx="3" fill="#fee2e2" stroke="#be123c" stroke-width="1.2"/>
+  <text x="515.2" y="315" text-anchor="middle" class="mono" font-size="10">MB1 Comb</text>
+  <rect x="481.5" y="258" width="89.9" height="26" rx="3" fill="#ffffff" stroke="#0f766e" stroke-width="1.2" stroke-dasharray="4,2"/>
+  <text x="526.4" y="275" text-anchor="middle" class="mono" font-size="9.5" fill="#0f766e">L2 MB0</text>
+  <rect x="122" y="340" width="674" height="36" rx="5" fill="#ecfdf5" stroke="#0f766e" stroke-width="1"/>
+  <text x="459" y="362" text-anchor="middle" class="label" fill="#065f46">单层 Compute 满载 8.0 ms 无气泡，仅尾段 MB1 Comb (1.5 ms) 暴露；多层连跑后仅最终层暴露 1.5 ms</text>
+  <line x1="122.0" y1="414" x2="796.0" y2="414" stroke="#334155" stroke-width="1.4"/>
+  <line x1="122.0" y1="410" x2="122.0" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="122.0" y="432" text-anchor="middle" class="tick">0 ms</text>
+  <line x1="211.9" y1="410" x2="211.9" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="211.9" y="432" text-anchor="middle" class="tick">2 ms</text>
+  <line x1="301.7" y1="410" x2="301.7" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="301.7" y="432" text-anchor="middle" class="tick">4 ms</text>
+  <line x1="391.6" y1="410" x2="391.6" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="391.6" y="432" text-anchor="middle" class="tick">6 ms</text>
+  <line x1="481.5" y1="410" x2="481.5" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="481.5" y="432" text-anchor="middle" class="tick">8 ms</text>
+  <line x1="571.3" y1="410" x2="571.3" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="571.3" y="432" text-anchor="middle" class="tick">10 ms</text>
+  <line x1="661.2" y1="410" x2="661.2" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="661.2" y="432" text-anchor="middle" class="tick">12 ms</text>
+  <line x1="751.1" y1="410" x2="751.1" y2="418" stroke="#334155" stroke-width="1.2"/>
+  <text x="751.1" y="432" text-anchor="middle" class="tick">14 ms</text>
+</svg>

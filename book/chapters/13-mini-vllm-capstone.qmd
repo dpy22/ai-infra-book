@@ -1,0 +1,193 @@
+# 单卡收官实战：从零构建 Mini-vLLM 推理引擎 {#sec-ch13}
+
+::: {.callout-note title="本章学习地图"}
+阅读本章前，请回顾第二篇前面七章的核心模块：第 @sec-ch06 章的连续批处理与分块预填充、第 @sec-ch07 章的 PagedAttention 与前缀缓存、第 @sec-ch08 章的变长注意力索引、第 @sec-ch09 章的算子与图执行边界，以及第 @sec-ch10 章至第 @sec-ch12 章的低精度与投机采样视角。
+
+一路走来，我们已经把一台现代单卡大语言模型推理引擎拆解成了调度器、物理块池、前缀哈希表、变长注意力与采样器等一块块独立零件。然而，很多工程师在真正点开 vLLM 或 SGLang 数十万行源码时，依然会瞬间迷失在异步协程、分布式通信与多后端封装的迷宫里。在真实单进程闭环中，这些彼此牵制的抽象究竟如何通过干净简洁的接口严丝合缝地咬合在一起？当同一迭代步里同时混着正在吐字的老请求、刚切到一半的长提示词切片以及准备插队的新请求时，调度器怎样把它们打包进同一组扁平一维张量，又如何用 `cu_seqlens_q` 与 `slot_mapping` 精确索引分散在各处的物理 KV 页？当物理块池空闲页彻底归零时，引擎如何优雅地触发抢占与恢复而不陷入死锁，并保证最终吐出的每一个词元与朴素单请求前向完全一致？本章作为第二篇的收官实战，将带你亲手构建并逐行剖析一套纯 Python 标准库可运行的教学级 **Mini-vLLM 单卡推理引擎（`scripts/mini_vllm_demo.py`）**，完成单卡推理系统的全链路认知闭环。
+:::
+
+学习操作系统的人，往往在读完进程调度、虚拟内存分页与文件系统之后，依然觉得概念飘在半空——直到亲手写出一套几百行代码就能跑起来的微内核，所有孤立的术语才在一瞬间“咔嗒”一声咬合成一台活生生的机器。
+
+学习大模型推理系统同样如此。在过去七章里，我们逐一剖析了迭代级连续批处理、Chunked Prefill 词元预算、PagedAttention 逻辑-物理块表、Copy-on-Write 引用计数与前缀缓存哈希。本章不再停留在纸面示意图上，而是把这些核心机制全部装进一个**零外部深度学习框架依赖、纯 Python 3.12 标准库即可在任何笔记本上直接运行与单步调试的完整引擎——`scripts/mini_vllm_demo.py`**。为了让你既能看清控制面调度与内存管理的全貌，又能用严格的数学断言检验计算结果的正确性，我们在底层配备了一个确定性的单层因果注意力模型，让它**直接读写 `BlockManager` 管理的分散物理 KV 页**——任何哪怕偏移错了一个槽位的分页 Bug、前缀哈希冲突或抢占恢复漏洞，都会立刻被与朴素单请求基线的逐词元一致性比对当场揪出！
+
+---
+
+## 极简单卡推理引擎的四层架构设计 {#sec-ch13-architecture}
+
+真正优秀的系统工程，第一步永远不是急着写代码，而是划清**职责边界（Separation of Concerns）**。如果把物理块分配逻辑混进神经网络前向传播里，或者让调度器直接去读写底层 KV 向量，整个引擎很快就会变成一团无法测试、无法扩展的乱麻。
+
+对照真实 vLLM（@kwon2023vllm）与 Sarathi-Serve（@agrawal2024sarathi）的单卡控制面，`Mini-vLLM` 将整个推理服务清晰地切分为自顶向下的四个独立层次，各层之间的依赖关系如 @fig-ch13-architecture 所示。
+
+```{mermaid}
+%%| label: fig-ch13-architecture
+%%| fig-cap: "Mini-vLLM 单卡推理引擎四层模块依赖与核心状态边界"
+flowchart TB
+    subgraph L1["1. 顶层引擎控制循环（MiniLLMEngine）"]
+        ENG["add_request() / step() / run_to_completion()<br/>维护 SequenceGroup 生命周期、驱动迭代与回收已完工请求"]
+    end
+
+    subgraph L2["2. 迭代级调度器（ContinuousScheduler）"]
+        SCH["waiting 队列 + running 列表<br/>Chunked Prefill Token Budget 控制｜早退出｜动态插队｜显存抢占"]
+    end
+
+    subgraph L3["3. 分页显存虚拟化层（BlockManager）"]
+        BM["PhysicalBlock 固定块池 + LRU free_blocks 双向队列<br/>逻辑-物理 BlockTable｜ref_count｜Copy-on-Write｜链式哈希前缀缓存"]
+    end
+
+    subgraph L4["4. 打包执行与采样层（ModelRunner + ToyCausalAttentionModel）"]
+        MR["消费 ScheduledBatch（input_ids / positions / cu_seqlens_q / slot_mapping）<br/>按物理页读写 K/V｜精确分页因果注意力｜Greedy / Temperature 采样"]
+    end
+
+    ENG -->|"每步请求排程计划"| SCH
+    ENG -->|"派发打包批次并取回 Logits"| MR
+    ENG -->|"完工注册满块与释放块表"| BM
+    SCH -->|"查询前缀命中、申请槽位与抢占释放"| BM
+    MR -->|"按 slot_mapping 写入与 block_table 读取 KV"| BM
+```
+
+请留意 @fig-ch13-architecture 中一条极为清爽的架构铁律：**`ContinuousScheduler` 与 `ModelRunner` 之间完全解耦，两者唯一的契约是一份不可变的轻量数据结构 `ScheduledBatch`**！调度器只操心“这一轮谁上场、分几个词元预算、写进哪几个物理槽位、显存不够时该请谁暂时退场”，它压根不知道底层模型有几层、用什么注意力算子；执行器 `ModelRunner` 则完全不管排队优先级与抢占策略，只负责忠实消费 `ScheduledBatch` 里的扁平一维词元数组、把算出的 K/V 写进指定物理页、沿页表算出注意力并吐出最新一步的 logits。正是这种彻底的控制面与数据面分离，使得真实生产引擎可以把底层的 `ModelRunner` 替换成 CUDA Graph、FlashAttention、W4A16 Marlin 或分布式多卡 Worker，而上层的调度器与块管理器代码几乎纹丝不动！
+
+---
+
+## 核心数据结构与 `BlockManager` 分页状态机 {#sec-ch13-data-structures}
+
+理清四层边界后，我们先看最核心的状态载体与内存虚拟化实现。在 `scripts/mini_vllm_demo.py` 中，每一条自回归生成流都抽象为一个 `Sequence` 对象，外面再包裹一层逻辑请求容器 `SequenceGroup`（便于未来扩展并行采样 `n > 1` 或束搜索）：
+
+```python
+@dataclass
+class Sequence:
+    seq_id: int
+    prompt_tokens: list[int]
+    sampling_params: SamplingParams = field(default_factory=SamplingParams)
+    output_tokens: list[int] = field(default_factory=list)
+    status: SequenceStatus = SequenceStatus.WAITING
+    num_computed_tokens: int = 0          # 已完成 KV 计算并写入物理页的词元数
+    block_table: list[int] = field(default_factory=list)  # 逻辑块号 -> 物理块号
+    cached_prefix_tokens: int = 0         # 前缀缓存命中跳过的词元数
+```
+
+请格外留意 `num_computed_tokens` 这个看似不起眼的整数字段——**它是把传统 Prefill、Chunked Prefill、Prefix Caching、常规 Decode 以及 Recompute 抢占恢复五种机制统一起来的总枢纽！** 无论一条序列当前处于哪个阶段，它距离“追平全部已知历史词元并产出下一个新词”还差多少待算词元，永远满足唯一恒等式：`num_uncomputed_tokens = total_len - num_computed_tokens`。
+
+刚抵达时，`num_computed_tokens == 0`，全部提示词都是待算词元；若前缀缓存命中了前 $2$ 个完整物理块（每块 $4$ 词元），`num_computed_tokens` 立刻跳升到 $8$，相当于瞬间免费白省了 $8$ 个词元的预填充计算；若触发 Chunked Prefill 预算切分，本轮只算了 $6$ 个词元，则 `num_computed_tokens` 推进 $6$，由于尚未等于 `total_len`，本轮末尾**不触发采样**，留待下一轮继续补算余下切片；一旦 `num_computed_tokens == total_len`，引擎立刻采样生成 $1$ 个新词元追加进 `output_tokens`（使 `total_len` 刚好比 `num_computed_tokens` 多 $1$），下一轮自动无缝切入单词元 Decode！而如果某天显存告急触发了基于重计算的抢占，调度器只需释放该序列的物理块并把 `num_computed_tokens` 归零，整条已生成一半的 `prompt_tokens + output_tokens` 便自动退回等待队列，下次获准恢复时无缝按统一流程重新填充 KV 缓存，一行特殊分支代码都不需要多写！
+
+### `BlockManager` 的三项工业级精妙不变量
+
+`BlockManager` 负责管理固定数量的 `PhysicalBlock` 页面池（每页存储 `block_size` 个槽位的 `K` 与 `V` 向量、引用计数 `ref_count` 和可选链式内容哈希 `block_hash`）。在看似短短一百余行的实现中，我们忠实还原了工业级 vLLM 的三项核心不变量：
+
+第一项不变量是**“LRU 温热空闲队列”实现的零开销前缀缓存回收**。当一条请求结束调用 `free(seq)` 时，`BlockManager` 将其块表中各物理块的 `ref_count` 减 $1$；一旦某物理块的 `ref_count` 归零，它会被放回空闲双端队列 `free_blocks` 的**尾部**，但**不会立刻抹除它的 `block_hash` 和 KV 数据**！于是这批物理块同时具备双重身份：在内存充裕时，它们是温热待命的前缀缓存——下一条带着相同系统提示词的新请求抵达时，`match_prefix_blocks` 通过链式哈希 `blake2b(parent_hash, token_ids)` 直接命中这些块，把它们从 `free_blocks` 中“复活”并递增 `ref_count`；而一旦新请求涌入导致空闲池吃紧，`_allocate_fresh_block()` 只需从 `free_blocks` **头部**弹出最久未使用的旧块（LRU 淘汰），将其旧哈希从 `hash_to_block` 摘除并清零复用即可！
+
+第二项不变量是**“至少保留 1 个尾部词元用于计算 Logits”的对齐边界**。设想一个极易写错的边界陷阱：块大小 `block_size = 4`，某新请求的提示词恰好长 $8$ 个词元（整好 $2$ 个满块），而且这 $2$ 个满块全都命中了前缀缓存！如果天真地跳过全部 $8$ 个词元不送进模型前向，我们就拿不到第 $8$ 个词元位置的最终隐状态与 logits，根本没法采样出第 $1$ 个回答词元！因此 `match_prefix_blocks` 严格限制最大可跳过满块数为 `(len(tokens) - 1) // block_size`——永远为模型留出至少 $1$ 个尾部词元执行前向计算，与真实 vLLM 源码中的处理完全一致。
+
+第三项不变量则是**写时复制（Copy-on-Write）的局部触发条件**。当通过 `fork_sequence` 复制出共享同一批物理块的并行采样分支时（所有共享块 `ref_count >= 2`），只要双方各自向满块后的新逻辑块追加词元，旧满块永远只读共享；只有当某条序列试图向一个**尚未写满且 `ref_count > 1` 的尾部物理块**写入新槽位时，`_needs_cow()` 才会精确触发私有化克隆：申请一个新物理块、拷贝已填入的前几个槽位 K/V、递减旧块引用计数并切换自身页表指针，确保兄弟分支的历史上下文绝对不受污染。
+
+---
+
+## 混合批次打包（`cu_seqlens_q`）、调度器与单步执行闭环 {#sec-ch13-scheduler-loop}
+
+现在进入整台引擎的心脏——**`ContinuousScheduler.schedule()` 与 `MiniLLMEngine.step()` 的单步迭代闭环**。
+
+在第 @sec-ch06 章我们从宏观上认识了 Chunked Prefill 与 Token Budget，可落实到代码层面，如何在一个统一的前向批次里同时装下“正在吐 $1$ 个词元的请求 A”和“正在啃 $4$ 个提示词切片的请求 B”，而且不浪费哪怕一个填充气泡（Zero Padding）？
+
+答案是 FlashAttention 变长内核（`flash_attn_varlen_func`）与 vLLM 共同确立的**一维紧致打包规范（Packed Varlen Batching）**：调度器绝不构造带零填充的二维 `[B, S_max]` 矩形矩阵，而是把本轮所有活跃请求获批的待算词元首尾相接，压平为长度等于 `total_scheduled_tokens`（严格 $\le$ `max_num_batched_tokens`）的一维元组 `input_ids` 与 `positions`，再配齐两张精确的索引映射表来维系边界与物理寻址。
+
+第一张索引表是**累积查询偏移数组 `cu_seqlens_q`**，用来记录每条序列在扁平数组里的起止切片边界。例如本轮请求 0 排了 $1$ 个解码词、请求 1 排了 $4$ 个预填充词、请求 2 排了 $1$ 个预填充词，则 `cu_seqlens_q = (0, 1, 5, 6)`；第 $s$ 条序列最后一个新词元在扁平输出里的下标便恒等于 `cu_seqlens_q[s + 1] - 1`。第二张索引表是**词元到物理槽位映射表 `slot_mapping`**，为扁平数组里的第 $i$ 个待算词元精准指明 `(physical_block_id, block_offset)`。`ModelRunner` 算完所有扁平词元的 $Q, K, V$ 投影后，只需顺着 `slot_mapping` 一把把每个新词元的 $K, V$ 散射写入对应物理页的对应槽位，紧接着再为每条序列顺着各自的 `block_table` 读回长度为 `context_lens[s]` 的全部历史分页 KV，即可算出严格无损的分页因果注意力！
+
+整条单步迭代的数据流与状态流转如 @fig-ch13-step-dataflow 所示。
+
+```{mermaid}
+%%| label: fig-ch13-step-dataflow
+%%| fig-cap: "Mini-vLLM 单步迭代（Engine.step）的数据流、混合批次打包与显存抢占闭环"
+flowchart LR
+    A["1. Phase 1 调度 running<br/>优先保障 Decode 与续跑切片"] --> B{"空闲物理块<br/>够用吗？"}
+    B -->|"不足且 running > 1"| P["抢占队尾最晚入队序列<br/>free 物理块 + 重置 computed=0<br/>压回 waiting 队头"]
+    P --> B
+    B -->|"充足"| C["2. Phase 2 准入 waiting<br/>未触发抢占且预算/槽位有余<br/>先查前缀缓存再分配新块"]
+    C --> D["3. 构造扁平 ScheduledBatch<br/>input_ids / positions<br/>cu_seqlens_q / slot_mapping"]
+    D --> E["4. ModelRunner 执行<br/>按 slot_mapping 写物理 KV 页<br/>按 block_table 算分页因果注意力"]
+    E --> F["5. 推进状态与采样<br/>register_full_blocks 注册前缀<br/>computed == total 时采样新词"]
+    F --> G["6. 早退出回收<br/>命中 EOS 或 max_tokens 即移除<br/>物理块退回 LRU free 池"]
+```
+
+请细看 @fig-ch13-step-dataflow 左侧的**显存抢占防死锁闭环**，这是调度器里最容易埋雷的地方：在 Phase 1 扫描正在运行的 `running` 列表时，每当某条活跃序列跨过块边界需要申请新物理块，而 `free_blocks` 已经见底，调度器就会循环调用 `_preempt_last_running()`，把队尾（最晚入队、已投入算力最少）的运行序列请出局，立刻回收它的全部物理块，将其状态置为 `PREEMPTED` 并推回 `waiting` 队列的**最前端**（确保它一旦有空位便优先恢复，避免饥饿）。同时，只要本轮发生过抢占，Phase 2 就暂停准入任何新请求，防止刚腾出来的内存瞬间又被新请求抢光引起抖动；而如果 `running` 里已经只剩唯一一条序列却依然装不下整个块池，调度器会果断抛出 `MemoryError` 拒绝死循环卡死。
+
+---
+
+## 动手追踪一次真实运行：早退出、前缀命中与抢占恢复全记录 {#sec-ch13-walkthrough}
+
+光读代码结构还不够过瘾，让我们用 `scripts/mini_vllm_demo.py` 中 `run_demo()` 的一组极简紧缩配置，亲眼追踪一次同时触发**分块预填充、早退出、前缀缓存命中、显存抢占与温热恢复**的完整 10 步生命周期！
+
+<span class="evidence-tag">[离散仿真]</span> <span class="evidence-tag">[数值验证]</span> 设定 `block_size = 4`、`num_kv_blocks = 6`（极其紧凑的物理块池，总共仅能装 $24$ 个词元槽位！）、`max_num_seqs = 3`、`max_num_batched_tokens = 6`（每步最多算 $6$ 个词元），并开启前缀缓存。同时向引擎提交 $3$ 条请求：`seq 0`（短回复，含 $8$ 词共享系统前缀 + $2$ 词独有尾词，`max_tokens = 2`）、`seq 1`（长回复，含相同 $8$ 词共享前缀 + $2$ 词尾词，`max_tokens = 6`）以及 `seq 2`（无共享前缀的 $7$ 词新请求，`max_tokens = 4`）。真实运行 `python scripts/mini_vllm_demo.py` 采集的逐迭代轨迹如 @tbl-ch13-trace 所示。
+
+| 迭代步 `step` | 本轮活跃序列 | 打包词元数（预算 $\le 6$） | 步末空闲物理块（共 6 块） | 触发的系统关键事件 |
+| :---: | :---: | :---: | :---: | :--- |
+| **Step 0** | `(0,)` | $6$ | $4$ | `seq 0` 分块预填充前 $6$ 词，注册满块 `[1,2,3,4]` 进前缀池 |
+| **Step 1** | `(0, 1)` | $6$（$4+2$） | $2$ | `seq 0` 完结预填充吐首词；`seq 1` 插队并**命中 4 词前缀缓存** |
+| **Step 2** | `(0, 1, 2)` | $6$（$1+4+1$） | $2$ | 混合三序列打包！**`seq 0` 吐第 2 词触发早退出**并立即释放块 |
+| **Step 3** | `(1, 2)` | $6$（$1+5$） | $1$ | `seq 0` 离场零气泡；`seq 1` 解码 + `seq 2` 继续分块预填充 |
+| **Step 4** | `(1, 2)` | $2$（$1+1$） | $1$ | `seq 2` 完结预填充吐首词，两序列双双进入解码态 |
+| **Step 5** | `(1, 2)` | $2$（$1+1$） | **$0$** | 两条并发长序列将 $6$ 块物理池彻底吃满（空闲块归零） |
+| **Step 6** | `(1,)` | $1$ | $2$ | `seq 2` 跨块申请第 $3$ 页时池空，触发**显存抢占：`seq 2` 暂退等待队头** |
+| **Step 7** | `(1,)` | $1$ | **$6$** | `seq 1` 产出第 6 词正常完工，全部物理块归还 LRU 池 |
+| **Step 8** | `(2,)` | $1$ | $3$ | `seq 2` 立即恢复，竟从 LRU 温热池**命中自身 8 词前缀块**！ |
+| **Step 9** | `(2,)` | $1$ | **$6$** | `seq 2` 产出末词完工，总池 $6$ 块零泄漏全数回收 |
+
+: `[离散仿真]` + `[数值验证]` `scripts/mini_vllm_demo.py` 在 6 块紧缩显存池下的 10 步全生命周期追踪表 {#tbl-ch13-trace}
+
+细品 @tbl-ch13-trace 的第 $2$、第 $6$ 与第 $8$ 步，你几乎能听见整台单卡引擎精密齿轮咬合的声响！在 **Step 2**，引擎在一个 $6$ 词元的扁平批次里同时装进了处于 Decode 的 `seq 0`（$1$ 词）、正在补完预填充的 `seq 1`（$4$ 词）和刚刚插队启动预填充的 `seq 2`（$1$ 词），并在步末瞬间让短请求 `seq 0` 早退出归还显存；在 **Step 6**，当 `seq 2` 推进至第 $9$ 词跨块申请第 $3$ 页而物理块池已耗尽时，调度器果断抢占了队尾的 `seq 2`，既保住了 `seq 1` 顺利完工，又彻底杜绝了 OOM 死锁；最令人拍案叫绝的一幕出现在 **Step 8**——当 `seq 2` 重新获准恢复时，由于 `seq 1` 在 Step 6–7 仍在原有第 $4$ 块内推进、并未申请任何新物理块去挤占 LRU 温热空闲队列，`seq 2` 竟然直接从前缀缓存中**秒级复用了自己先前算过的 $8$ 个词元 KV 状态**，只重算了最后 $1$ 个词元便衔接上被中断的解码进度！
+
+<span class="evidence-tag">[数值验证]</span> 而在整个 10 步历经分块切分、前缀共享、早退出与抢占重算的极限折腾之后，我们在 `tests/test_m3_quant_spec_and_figures.py` 中对 `seq 0`、`seq 1`、`seq 2` 以及带温度采样的随机序列逐一与朴素单请求无分页基线 `reference_unpaged_generate` 执行了严格断言比对——**全部输出词元序列实现 $100\%$ 逐字精确一致，零数值偏差，且测试同时覆盖了 Copy-on-Write 局部块克隆、`block_size` 整除边界与超池 OOM 保护！**
+
+---
+
+## 从教学原型迈向生产级 GPU 引擎：还差哪几步？ {#sec-ch13-to-production}
+
+遵循全书严守证据边界的工程底线，我们必须坦诚交代：`scripts/mini_vllm_demo.py` 是一个为了让你在纯 CPU 笔记本上彻底看清控制面调度、块表状态机与分页注意力数学等价性的**教学级闭环原型**，绝不能拿纯 Python 循环的耗时去等同于真实 GPU 推理跑分。如果我们想把这套清晰干净的四层骨架演进为真正能扛住每秒数千请求的工业级单卡引擎（如生产版 vLLM 或 SGLang），架构接口几乎无需推翻，只需沿着四个方向逐层替换底层“发动机”：
+
+第一层升级在 **`ModelRunner` 与物理块显存布局**：将纯 Python 的双层列表替换为预分配在 GPU HBM 上的两大块连续四维张量 `kv_cache = torch.empty((num_layers, 2, num_kv_blocks, block_size, num_kv_heads, head_dim), dtype=torch.float16)`，并将注意力计算替换为调用第 @sec-ch08 章的 FlashAttention / FlashInfer 分页变长 CUDA 内核与第 @sec-ch10 章、第 @sec-ch11 章的 Marlin W4A16 / DeepGEMM FP8 矩阵乘内核。
+
+第二层升级在 **执行加速与异步流水线**：接入第 @sec-ch09 章的 Piecewise CUDA Graph 静态图桶化捕获，消除小批次下的 CPU 发射税；同时把调度器 `schedule()` 放到独立的 CPU 线程/进程中，与 GPU 正在执行的当前迭代步做**异步重叠调度（Async Scheduling / Zero-Overhead Scheduler）**——当 GPU 还在算第 $t$ 步前向时，CPU 早已把第 $t+1$ 步的块表与 `slot_mapping` 打包送进固定页内存等待下一发指令。
+
+第三层升级在 **零拷贝前缀树与投机采样集成**：当业务并发激增至数万条前缀路径时，可将简单的链式字典升级为支持前缀最长公共路径快速检索与整棵子树 LRU 淘汰的基数树（Radix Tree， @zheng2024sglang）；并在 `ModelRunner` 中挂接第 @sec-ch12 章的 N-gram / EAGLE 提议器与树状验证回退逻辑。
+
+::: {.callout-warning title="常见误区：以为工业级推理引擎的复杂度全在模型前向计算，调度与内存管理只是边角料"}
+真正维护过线上大流量推理服务的工程师都深有体会：模型前向本身是高度规整的矩阵计算，真正让线上半夜报警的 $80\%$ 致命 Bug——例如并发压力下引用计数泄漏导致物理块池慢性枯竭（Memory Leak）、前缀缓存整除边界漏算尾词导致吐出乱码、或者抢占抖动引发队列雪崩——几乎全都发生在 `BlockManager` 与 `ContinuousScheduler` 这两百行状态机代码里！把本章的 Mini-vLLM 亲手吃透并写满边界单元测试，你就已经抓住了工业推理引擎最核心的骨架。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 13.1：在 Mini-vLLM 的 Phase 2 准入判断中，为什么计算空闲块需求时除了 new_blocks，还特意加上了 revive（复活零引用缓存块的数量）？（点击展开解析）"}
+请查看 `scripts/mini_vllm_demo.py` 中 `ContinuousScheduler.schedule()` 的 Phase 2 代码：`if new_blocks + revive > self.block_manager.num_free_blocks: break`。明明那些缓存块已经命中了，为什么还要拿 `revive` 去对比 `num_free_blocks`？
+
+**解析**：因为在我们的 LRU 设计里，那些 `ref_count == 0` 的温热缓存块此时正躺在 `free_blocks` 双向队列里，**被计入了 `num_free_blocks` 总数之中**！一旦新序列复活了 `revive` 个零引用缓存块，它们会立刻从 `free_blocks` 里被移除（`ref_count` 从 $0$ 变为 $1$），使剩余可用空闲块瞬间减少 `revive` 个；紧接着为未命中尾部词元申请 `new_blocks` 个全新物理块时，池里还必须至少剩下 `new_blocks` 个空闲块才不会把刚复活的前缀块自己给淘汰掉或者触发池耗尽！这个微小的加项正是防止“自己淘汰自己缓存”的关键细节。
+:::
+
+::: {.callout-note collapse="true" title="停下来想一想 13.2：如果某条运行中的序列因为显存不足被抢占退回 waiting 队列，为什么必须把它插到 waiting 队头（appendleft），而不是排到队尾（append）？（点击展开解析）"}
+假设 `waiting` 队列后面还排着 $10$ 条刚到达的新请求。为什么 vLLM 与 Mini-vLLM 都坚持把被抢占的旧请求放回队头？
+
+**解析**：第一是**防止请求饥饿与长尾延迟失控（SLA / Tail Latency）**：被抢占的请求早已等待并运行了一段时间，如果把它踢回队尾重新排队，在高流量下可能被反复抢占、永远无法完工，导致 P99 端到端延迟爆炸；第二则是刚刚我们在 @tbl-ch13-trace 第 8 步亲眼见证的**温热缓存局部性红利**——越早重新恢复被抢占的请求，它刚刚释放回 LRU 尾部的那些物理块就越不容易被其他新请求覆盖淘汰，重算代价甚至能大幅缩减！
+:::
+
+---
+
+## 第二篇收官总结与第三篇导航 {#sec-ch13-summary}
+
+随着 `Mini-vLLM` 顺利跑通全部 10 步闭环并通过严格的一致性单元测试，本书 **第二篇：压榨单卡（第 6–13 章）** 正式画上了圆满句号。回头俯瞰整整八章走过的工程阶梯：我们从消除静态批处理气泡的连续批处理与 Chunked Prefill 出发（第 @sec-ch06 章），用 PagedAttention、写时复制与前缀缓存攻克了显存碎片与重复提示词浪费（第 @sec-ch07 章），借 FlashAttention 与 FlashDecoding 打通了注意力算子的片上 SRAM 融合与长序列并行度（第 @sec-ch08 章），靠 CUDA Graph 与 Triton 消除了主机发射税和零碎小算子带宽往返（第 @sec-ch09 章），再凭 W4A16、SmoothQuant、FP8 细粒度块缩放与 KV 量化在空间维度把字节搬运与算力屋顶推向极致（第 @sec-ch10 章、第 @sec-ch11 章），用投机采样与树状并行验证在时间维度打破了串行生成魔咒（第 @sec-ch12 章），最终在本章将单卡控制面与数据面熔铸为一台亲手可运行、可调试的 Mini-vLLM 引擎！
+
+然而，单张 GPU 终究逃不过硅片面积与显存容量的物理边界。当面对 `DeepSeek-V3 (671B)` 乃至上万亿参数的稀疏混合专家模型，或者每秒涌入上万并发的超大型线上推理集群时，单张显卡甚至单台 8 卡服务器都装不下完整权重，更扛不住海量流量冲击。下一篇（第三篇：超越单卡——分布式并行与超大规模架构）将正式拉开大幕：在第 @sec-ch14 章中，我们将从多卡互联与集合通信原语第一性原理出发，亲手拆解节点内张量并行（TP）与序列并行（SP），让大模型真正跨越单卡围墙！
+
+---
+
+## 本章习题 {#sec-ch13-exercises}
+
+1. **★ 扁平打包 `cu_seqlens_q` 与 `slot_mapping` 手工构造**：在 `block_size = 4` 的 Mini-vLLM 中，某迭代步同时调度了 $3$ 条序列：序列 A 处于 Decode 阶段，当前已算 $9$ 词（块表 `[2, 5, 1]`），本轮排 $1$ 词；序列 B 处于新入队 Prefill，前缀缓存命中 $1$ 满块（块表 `[7]`，已算 $4$ 词），本轮获批 $3$ 词并新分配物理块 `9`；序列 C 处于 Decode 阶段，当前已算 $4$ 词（块表 `[3]`），本轮排 $1$ 词并新分配物理块 `6`。请写出本轮 `ScheduledBatch` 中的 `cu_seqlens_q`、`positions`、`context_lens` 以及全部 $5$ 个词元对应的 `slot_mapping`。
+2. **★ 抢占最小物理块池边界核算**：设 `block_size = 16`，某单条请求提示词长 $100$ 词元，要求最多生成 `max_tokens = 40` 词元。请计算该请求在全程不触发 OOM 的前提下，至少需要多少个物理块？如果关闭前缀缓存且物理块池总共只有 $16$ 个块，引擎同时运行 $2$ 条提示词互不相同的此类请求，在两请求各自跨过多少个已算词元（第几个 Decode 步）时会首次因空闲池耗尽而触发抢占？
+3. **★★ 前缀缓存整除边界的数学必要性**：在 `BlockManager.match_prefix_blocks` 中，如果有人把 `max_full = (len(tokens) - 1) // self.block_size` 误改成了 `len(tokens) // self.block_size`，当提示词长度为 $8$（`block_size = 4`）且两个满块都命中缓存时，在 `ContinuousScheduler.schedule()` 与 `ModelRunner.execute_batch()` 中具体会引发什么错误？请给出两种可行的修复思路并比较优劣。
+4. **★★ Swap（换出至 CPU）vs Recompute 抢占在 Mini-vLLM 中的实现差异**：本章 `ContinuousScheduler` 采用的是 Recompute 抢占。如果希望为 Mini-vLLM 补齐第 @sec-ch06 章讨论的 `Swap`（换出到主机内存）模式，需要在 `BlockManager` 中新增哪两个核心数据结构与哪两条状态流转方法？与 Recompute 相比，它对第 8 步中出现的“前缀缓存温热复用”有何不同影响？
+5. **★★★ 编程实战：为 Mini-vLLM 扩展并行采样（`n > 1`）与 Copy-on-Write 端到端闭环**：在 `scripts/mini_vllm_demo.py` 中，我们已经提供了 `BlockManager.fork_sequence()` 底层原语。请扩展 `MiniLLMEngine.add_request(..., n=2)`，使得单条提示词在完成 Prefill 后自动分叉出 $n$ 条带有不同随机种子（`temperature > 0`）的并行解码序列，验证它们在前缀阶段严格共享物理块、在各自采样产生分歧时自动触发 `cow_copies`，并全部与独立单请求参考生成保持严格一致。
+
+---
+
+## 延伸阅读
+
+- **vLLM 系统架构与 PagedAttention**： @kwon2023vllm 详述了 `LLMEngine`、`Scheduler`、`BlockSpaceManager` 与 Worker 的解耦设计，是本章 Mini-vLLM 抽象边界的直接蓝本。
+- **连续批处理奠基论文**： @yu2022orca（Orca）系统确立了迭代级调度的核心抽象与状态机范式。
+- **分块预填充与混合批调度**： @agrawal2024sarathi（Sarathi-Serve）提出了 Token Budget 驱动的 Chunked Prefill 混合打包调度策略，直接对应本章的 `max_num_batched_tokens` 预算循环。
+- **SGLang RadixAttention 前缀树**： @zheng2024sglang 展示了如何将平面块哈希缓存推广为支持自动前缀共享与子树 LRU 淘汰的基数树调度架构。

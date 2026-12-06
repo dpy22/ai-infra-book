@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="480" viewBox="0 0 880 480" role="img" aria-label="XGrammar 词表分割、位掩码压缩与 CPU/GPU 异步重叠">
+  <title>XGrammar 词表分割、位掩码压缩与 CPU/GPU 异步重叠</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/></marker>
+    <pattern id="hatch-red" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#fef2f2"/><line x1="0" y1="0" x2="0" y2="8" stroke="#fca5a5" stroke-width="1.2"/></pattern>
+    <pattern id="hatch-amber" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="8" height="8" fill="#fffbeb"/><line x1="0" y1="0" x2="0" y2="8" stroke="#fcd34d" stroke-width="1.2"/></pattern>
+    <pattern id="hatch-slate" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#f8fafc"/><line x1="0" y1="0" x2="0" y2="6" stroke="#cbd5e1" stroke-width="1.1"/></pattern>
+  </defs>
+  <rect x="1" y="1" width="878" height="478" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="28" y="34" class="title">XGrammar 零开销约束解码：词表静动分离与 CPU/GPU 异步掩码流水线</text>
+  <text x="28" y="54" class="subtitle">Qwen2.5 词表 V = 151,936：1-bit 压缩掩码仅占 18.55 KiB (4,748 个 uint32)</text>
+  <rect x="28" y="72" width="824" height="162" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="44" y="94" class="label-bold">上半部：词表静动分离与比特位掩码合成（编译期预处理 99% 词元，运行时仅检查 1%）</text>
+  <rect x="44" y="108" width="236" height="50" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="162" y="128" text-anchor="middle" class="label-bold">上下文无关词元 (~99%)</text>
+  <text x="162" y="146" text-anchor="middle" class="label-muted">离线预编译为自适应位掩码表</text>
+  <rect x="44" y="168" width="236" height="50" rx="4" fill="url(#hatch-amber)" stroke="#b45309" stroke-width="1.4"/>
+  <text x="162" y="188" text-anchor="middle" class="label-bold">上下文相关词元 (~1%)</text>
+  <text x="162" y="206" text-anchor="middle" class="label-muted">运行时结合 PDA 栈状态轻量校验</text>
+  <line x1="280" y1="133" x2="338" y2="150" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <line x1="280" y1="193" x2="338" y2="176" stroke="#334155" stroke-width="1.6" marker-end="url(#arrow-dark)"/>
+  <rect x="342" y="114" width="224" height="98" rx="4" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+  <text x="454" y="138" text-anchor="middle" class="label-bold">32-bit 压缩位掩码合成</text>
+  <text x="454" y="159" text-anchor="middle" class="mono">uint32[4748] = 18.55 KiB</text>
+  <text x="454" y="180" text-anchor="middle" class="label-muted">按位或合成：bit=1 允许 / 0 屏蔽</text>
+  <text x="454" y="198" text-anchor="middle" class="mono">CPU 耗时: 80.4 us</text>
+  <line x1="566" y1="163" x2="616" y2="163" stroke="#1d4ed8" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <rect x="620" y="114" width="216" height="98" rx="4" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.5"/>
+  <text x="728" y="138" text-anchor="middle" class="label-bold">GPU 端原地 Logits 屏蔽</text>
+  <text x="728" y="159" text-anchor="middle" class="mono">if !bit[i]: z[i] = -inf</text>
+  <text x="728" y="180" text-anchor="middle" class="label-muted">仅暴露单次轻量内核应用开销</text>
+  <text x="728" y="198" text-anchor="middle" class="mono">核耗时: 12.0 us</text>
+  <rect x="28" y="250" width="824" height="210" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+  <text x="44" y="272" class="label-bold">下半部：串行全表扫描 vs CPU/GPU 异步重叠时间线（单步 GPU 前向 = 15.0 ms，非等比例示意）</text>
+  <text x="44" y="308" class="label-bold">朴素串行</text>
+  <text x="44" y="324" class="label-muted">全词表阻塞</text>
+  <rect x="148" y="292" width="206" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="251" y="316" text-anchor="middle" class="label-bold">GPU Step t (15.0 ms)</text>
+  <rect x="358" y="292" width="132" height="40" rx="4" fill="url(#hatch-red)" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="424" y="310" text-anchor="middle" class="label-bold">CPU 全表扫描</text>
+  <text x="424" y="325" text-anchor="middle" class="mono">+6.85 ms</text>
+  <rect x="494" y="292" width="206" height="40" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="597" y="316" text-anchor="middle" class="label-bold">GPU Step t+1 (15.0 ms)</text>
+  <text x="712" y="309" class="label-bold" fill="#b91c1c">+45.7% 延迟</text>
+  <text x="712" y="325" class="label-muted">GPU 空转气泡</text>
+  <text x="44" y="384" class="label-bold">XGrammar</text>
+  <text x="44" y="400" class="label-muted">异步重叠</text>
+  <rect x="148" y="360" width="206" height="34" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="251" y="381" text-anchor="middle" class="label-bold">GPU Step t (15.0 ms)</text>
+  <rect x="358" y="360" width="8" height="34" rx="2" fill="#6d28d9" stroke="#4c1d95" stroke-width="1.0"/>
+  <rect x="370" y="360" width="206" height="34" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.4"/>
+  <text x="473" y="381" text-anchor="middle" class="label-bold">GPU Step t+1 (15.0 ms)</text>
+  <rect x="152" y="404" width="174" height="32" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4,2"/>
+  <text x="239" y="424" text-anchor="middle" class="mono">CPU Mask(t+1): 80.4 us</text>
+  <polyline fill="none" stroke="#15803d" stroke-width="1.4" marker-end="url(#arrow-dark)" points="326,420 362,420 362,396"/>
+  <rect x="374" y="404" width="174" height="32" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.4" stroke-dasharray="4,2"/>
+  <text x="461" y="424" text-anchor="middle" class="mono">CPU Mask(t+2): 80.4 us</text>
+  <rect x="614" y="362" width="222" height="72" rx="5" fill="#ecfdf5" stroke="#047857" stroke-width="1.4"/>
+  <text x="725" y="386" text-anchor="middle" class="label-bold" fill="#065f46">关键路径暴露开销近乎为零</text>
+  <text x="725" y="406" text-anchor="middle" class="mono">仅 +12.0 us (+0.080%)</text>
+  <text x="725" y="424" text-anchor="middle" class="label-muted">80.4 us CPU 掩码被完全隐藏</text>
+</svg>

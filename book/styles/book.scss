@@ -1,0 +1,102 @@
+/*-- scss:defaults --*/
+$font-family-sans-serif: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono", "Fira Code", "Cascadia Mono", Consolas, monospace;
+
+/*-- scss:rules --*/
+:root {
+  --book-accent: #1d4ed8;
+  --book-accent-soft: #eff6ff;
+  --book-border: #d1d5db;
+  --book-code-bg: #f8fafc;
+}
+
+[data-bs-theme="dark"] {
+  --book-accent: #60a5fa;
+  --book-accent-soft: #1e293b;
+  --book-border: #334155;
+  --book-code-bg: #0f172a;
+}
+
+body {
+  line-height: 1.82;
+  letter-spacing: 0.01em;
+}
+
+main.content p,
+main.content li {
+  font-size: 1.02rem;
+}
+
+h1, h2, h3, h4 {
+  font-weight: 700;
+  margin-top: 1.65rem;
+}
+
+h2 {
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--book-border);
+}
+
+pre code {
+  font-size: 0.9rem;
+  line-height: 1.58;
+}
+
+div.sourceCode {
+  border-radius: 6px;
+  border: 1px solid var(--book-border);
+}
+
+table {
+  font-size: 0.94rem;
+  margin-top: 1.1rem;
+  margin-bottom: 1.3rem;
+}
+
+th {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.callout {
+  border-radius: 6px;
+  margin-top: 1.15rem;
+  margin-bottom: 1.15rem;
+}
+
+.callout.callout-style-default .callout-header {
+  font-weight: 600;
+}
+
+.callout-tip {
+  border-left-color: var(--book-accent) !important;
+}
+
+.callout-note {
+  border-left-color: #2563eb !important;
+}
+
+.callout-warning {
+  border-left-color: #d97706 !important;
+}
+
+.callout-important {
+  border-left-color: #0f766e !important;
+}
+
+/* 可折叠随堂小测醒目提示 */
+.callout[data-collapse="true"] .callout-header {
+  cursor: pointer;
+}
+
+/* 证据分级徽章样式 */
+.evidence-tag {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background-color: var(--book-accent-soft);
+  color: var(--book-accent);
+  border: 1px solid var(--book-border);
+}

@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="495" viewBox="0 0 840 495" role="img" aria-label="树状投机草稿拓扑与 Tree Attention Mask 示意图">
+  <title>树状投机草稿拓扑与 Tree Attention Mask 示意图</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+
+  </defs>
+  <rect x="1" y="1" width="838" height="493" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="30" y="34" class="title">树状并行验证（Medusa / EAGLE）：草稿树拓扑、深度位置编码与树状注意力掩码</text>
+  <text x="30" y="54" class="subtitle">[数值验证] 单次前向并行校验 5 个分支候选节点，与逐分支独立因果注意力的最大绝对差 = 0.00e+00</text>
+  <rect x="28" y="74" width="356" height="344" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.1"/>
+  <text x="44" y="98" class="label-bold">A. 历史前缀 + 分支草稿树（扁平化为 8 词序列）</text>
+  <rect x="50" y="118" width="68" height="32" rx="5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+  <text x="84" y="138" text-anchor="middle" class="mono">P0 (d=0)</text>
+  <line x1="118" y1="134" x2="144" y2="134" stroke="#334155" stroke-width="1.6"/>
+  <rect x="144" y="118" width="68" height="32" rx="5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+  <text x="178" y="138" text-anchor="middle" class="mono">P1 (d=1)</text>
+  <line x1="212" y1="134" x2="238" y2="134" stroke="#334155" stroke-width="1.6"/>
+  <rect x="238" y="118" width="68" height="32" rx="5" fill="#e2e8f0" stroke="#334155" stroke-width="1.2"/>
+  <text x="272" y="138" text-anchor="middle" class="mono">P2 (d=2)</text>
+  <line x1="272" y1="150" x2="206" y2="188" stroke="#475569" stroke-width="1.7"/>
+  <line x1="190" y1="224" x2="140" y2="264" stroke="#475569" stroke-width="1.7"/>
+  <line x1="222" y1="224" x2="272" y2="264" stroke="#475569" stroke-width="1.7"/>
+  <line x1="126" y1="300" x2="126" y2="340" stroke="#475569" stroke-width="1.7"/>
+  <line x1="286" y1="300" x2="286" y2="340" stroke="#475569" stroke-width="1.7"/>
+  <rect x="160" y="188" width="92" height="36" rx="5" fill="#1e3a8a" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="206" y="210" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">t0 (pos=3)</text>
+  <rect x="80" y="264" width="92" height="36" rx="5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="126" y="286" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">t1 (pos=4)</text>
+  <rect x="240" y="264" width="92" height="36" rx="5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="286" y="286" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">t2 (pos=4)</text>
+  <rect x="80" y="340" width="92" height="36" rx="5" fill="#0f766e" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="126" y="362" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">t3 (pos=5)</text>
+  <rect x="240" y="340" width="92" height="36" rx="5" fill="#2563eb" stroke="#0f172a" stroke-width="1.1"/>
+  <text x="286" y="362" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">t4 (pos=5)</text>
+  <rect x="172" y="308" width="68" height="24" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1"/>
+  <text x="206" y="324" text-anchor="middle" class="label-bold" fill="#92400e">互不可见</text>
+  <rect x="404" y="74" width="408" height="344" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.1"/>
+  <text x="420" y="98" class="label-bold">B. 8x8 树状注意力掩码（1 = 可见祖先，0 = 屏蔽兄弟分支）</text>
+  <text x="482.0" y="122" text-anchor="middle" class="mono">P0</text>
+  <text x="514.0" y="122" text-anchor="middle" class="mono">P1</text>
+  <text x="546.0" y="122" text-anchor="middle" class="mono">P2</text>
+  <text x="578.0" y="122" text-anchor="middle" class="mono">t0</text>
+  <text x="610.0" y="122" text-anchor="middle" class="mono">t1</text>
+  <text x="642.0" y="122" text-anchor="middle" class="mono">t2</text>
+  <text x="674.0" y="122" text-anchor="middle" class="mono">t3</text>
+  <text x="706.0" y="122" text-anchor="middle" class="mono">t4</text>
+  <text x="758" y="122" text-anchor="middle" class="label-bold">RoPE 位置</text>
+  <text x="456" y="152" text-anchor="end" class="mono">P0</text>
+  <rect x="467" y="133" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="531" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="563" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="595" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="133" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="152" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="136" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="152" text-anchor="middle" class="mono" fill="#1e3a8a">0</text>
+  <text x="456" y="184" text-anchor="end" class="mono">P1</text>
+  <rect x="467" y="165" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="165" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="563" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="595" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="165" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="184" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="168" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="184" text-anchor="middle" class="mono" fill="#1e3a8a">1</text>
+  <text x="456" y="216" text-anchor="end" class="mono">P2</text>
+  <rect x="467" y="197" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="197" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="197" width="30" height="30" rx="3" fill="#334155" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="197" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="595" y="197" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="197" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="197" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="197" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="216" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="200" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="216" text-anchor="middle" class="mono" fill="#1e3a8a">2</text>
+  <text x="456" y="248" text-anchor="end" class="mono">t0</text>
+  <rect x="467" y="229" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="229" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="229" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="229" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="595" y="229" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="229" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="229" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="229" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="248" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="232" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="248" text-anchor="middle" class="mono" fill="#1e3a8a">3</text>
+  <text x="456" y="280" text-anchor="end" class="mono">t1</text>
+  <rect x="467" y="261" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="261" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="261" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="261" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="595" y="261" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="627" y="261" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="261" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="261" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="280" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="264" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="280" text-anchor="middle" class="mono" fill="#1e3a8a">4</text>
+  <text x="456" y="312" text-anchor="end" class="mono">t2</text>
+  <rect x="467" y="293" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="293" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="293" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="293" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="595" y="293" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="293" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="659" y="293" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="293" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="312" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="296" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="312" text-anchor="middle" class="mono" fill="#1e3a8a">4</text>
+  <text x="456" y="344" text-anchor="end" class="mono">t3</text>
+  <rect x="467" y="325" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="325" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="325" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="325" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="595" y="325" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="627" y="325" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="659" y="325" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="691" y="325" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="344" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="736" y="328" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="344" text-anchor="middle" class="mono" fill="#1e3a8a">5</text>
+  <text x="456" y="376" text-anchor="end" class="mono">t4</text>
+  <rect x="467" y="357" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="482.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="499" y="357" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="514.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="531" y="357" width="30" height="30" rx="3" fill="#1e3a8a" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="546.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="563" y="357" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="578.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="595" y="357" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="610.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="627" y="357" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="642.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="659" y="357" width="30" height="30" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="674.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#cbd5e1">0</text>
+  <rect x="691" y="357" width="30" height="30" rx="3" fill="#0f766e" stroke="#cbd5e1" stroke-width="0.9"/>
+  <text x="706.0" y="376" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="11" font-weight="700" fill="#ffffff">1</text>
+  <rect x="736" y="360" width="44" height="24" rx="4" fill="#eff6ff" stroke="#93c5fd" stroke-width="0.9"/>
+  <text x="758" y="376" text-anchor="middle" class="mono" fill="#1e3a8a">5</text>
+  <rect x="28" y="432" width="784" height="46" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="44" y="459" class="label-muted">关键机制：同层兄弟节点（如 t1 与 t2、t3 与 t4）共享相同的 RoPE 位置编号，且在掩码中互设为 0；大模型 1 次前向即可并行校验全部候选分支。</text>
+</svg>

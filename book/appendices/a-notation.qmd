@@ -1,0 +1,46 @@
+# 数学符号表、单位规范与标本模型速查 {#sec-appendix-notation}
+
+为保证全书跨章节推导与容量估算的严格一致性，本附录统一约定全书使用的数学符号、存储与带宽单位制，以及三大贯通标本模型的核心结构参数。
+
+## 一、 核心数学符号约定
+
+| 符号 | 含义 | 典型取值 / 单位 |
+| :--- | :--- | :--- |
+| $V$ | 分词器词表大小（Vocabulary Size） | $128{,}256$（Llama-3）/ $151{,}936$（Qwen2.5-0.5B） |
+| $L$ | Transformer 解码器总层数（Layers） | $24$ / $61$ / $80$ |
+| $d_{\mathrm{model}}$ 或 $d$ | 模型隐藏层特征维度（Hidden Size） | $896$ / $4{,}096$ / $8{,}192$ |
+| $H_Q$ | 查询注意力头数（Query Heads） | $14$ / $64$ / $128$ |
+| $H_{\mathrm{KV}}$ | 键值注意力头数（KV Heads，GQA 中 $H_{\mathrm{KV}} \le H_Q$） | $2$ / $8$ |
+| $d_h$ | 单个注意力头维度（Head Dimension） | $64$ / $128$ |
+| $d_{\mathrm{ffn}}$ | 前馈网络（FFN/MLP）中间升维宽度 | $4{,}864$ / $28{,}672$ |
+| $S, m, n_{\mathrm{in}}$ | 输入序列（Prompt）Token 长度 | tokens |
+| $T, n_{\mathrm{out}}$ | 生成输出（Decode）Token 长度 | tokens |
+| $B$ | 批大小（Batch Size）或分页块大小（按上下文明确） | 请求数 / tokens |
+| $P, P_{\mathrm{active}}$ | 模型总参数量与单步激活参数量 | 参数个数（如 70B、37B） |
+| $I$ | 算术强度（Operational Intensity） | FLOPs / Byte |
+| $C_{\mathrm{peak}}$ | 芯片峰值浮点算力（如 FP16 Tensor Core 算力） | TFLOPS |
+| $B_{\mathrm{HBM}}$ | 芯片高带宽显存（HBM/GDDR）读写带宽 | GB/s 或 TB/s |
+| $d_c, d_R$ | MLA 键值联合潜在维度与解耦 RoPE 维度 | $d_c = 512, d_R = 64$（DeepSeek-V3） |
+| $\mathrm{TP}, \mathrm{PP}, \mathrm{EP}, \mathrm{CP}$ | 张量并行、流水线并行、专家并行、上下文并行度 | 正整数 |
+| $\lambda, \tau_{\mathrm{TTFT}}, \tau_{\mathrm{TPOT}}$ | 泊松请求到达速率与双阶段 SLA 延迟上限 | req/s、ms |
+| $\rho_r, \eta$ | 副本 $r$ 的前缀缓存命中比例与集群昼夜平均利用率 | $[0, 1]$ |
+
+## 二、 存储容量与传输带宽单位规范
+
+1. **内存与显存容量核算**：
+   - 采用国际电工委员会二进制前缀：$1\,\mathrm{KiB} = 1{,}024\,\mathrm{B}$，$1\,\mathrm{MiB} = 1{,}024\,\mathrm{KiB}$，$1\,\mathrm{GiB} = 1{,}024\,\mathrm{MiB}$。
+   - 硬件厂商与论文习惯常将 $80\,\mathrm{GB}$ 写为十进制或混用二进制；做精确显存容量规划时，以字节数为准并折算为 $\mathrm{GiB}$ 最稳妥。
+2. **带宽与网络速率**：
+   - 显存带宽（如 $256\,\mathrm{GB/s}$、$3.35\,\mathrm{TB/s}$）与网卡速率（如 $400\,\mathrm{Gbps} = 50\,\mathrm{GB/s}$）沿用业界惯例的十进制前缀（$1\,\mathrm{GB} = 10^9\,\mathrm{B}$，$1\,\mathrm{TB} = 10^{12}\,\mathrm{B}$）。
+   - 注意网络接口速率单位为比特每秒（`bps`），换算为字节每秒（`B/s`）需除以 $8$（不计协议封装损耗）。
+
+## 三、 全书三大贯通标本模型参数速查
+
+| 标本模型 | 总参数 / 激活 | 层数 $L$ / 维度 $d$ | 注意力结构（$H_Q$ / $H_{\mathrm{KV}}$ / $d_h$） | FP16 权重体积 | FP16 单 Token KV |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **`Qwen2.5-0.5B-Instruct`** | $0.49\mathrm{B}$ / 全激活 | $24$ / $896$ | $14$ / $2$ / $64$ | $\approx 0.98\,\mathrm{GB}$ | $12\,\mathrm{KiB}$ |
+| **`Qwen2.5-7B-Instruct`** | $7.61\mathrm{B}$ / 全激活 | $28$ / $3{,}584$ | $28$ / $4$ / $128$ | $\approx 15.22\,\mathrm{GB}$ | $56\,\mathrm{KiB}$ |
+| **`Llama-3-70B`** | $70.55\mathrm{B}$ / 全激活 | $80$ / $8{,}192$ | $64$ / $8$ / $128$ | $\approx 141.10\,\mathrm{GB}$ | $320\,\mathrm{KiB}$ |
+| **`DeepSeek-V3`** | $671\mathrm{B}$ / $37\mathrm{B}$ | $61$ / $7{,}168$ | $128$ / MLA ($d_c=512, d_R=64$) | $\approx 1{,}342\,\mathrm{GB}$（FP16） | $68.6\,\mathrm{KiB}$（MLA） |
+
+> 注：传统注意力（MHA/GQA）单 Token FP16 KV 字节数公式为 $2 \times L \times H_{\mathrm{KV}} \times d_h \times 2\,\mathrm{B}$；DeepSeek-V3 MLA 单层每 Token 存储 $d_c + d_R = 576$ 个元素，FP16 下为 $61 \times 576 \times 2 = 70{,}272\,\mathrm{B} \approx 68.6\,\mathrm{KiB}$。

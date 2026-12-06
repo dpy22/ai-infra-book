@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="430" viewBox="0 0 740 430" role="img" aria-label="4x4 因果自注意力权重热力图">
+  <title>4x4 因果自注意力权重热力图</title>
+  <defs>
+    <style>
+      .title { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #475569; }
+      .axis-label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #1e293b; }
+      .tick { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #334155; }
+      .label { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #0f172a; }
+      .label-bold { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+      .label-muted { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #475569; }
+      .mono { font-family: 'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #0f172a; }
+    </style>
+    <pattern id="maskHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#f1f5f9"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#cbd5e1" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="738" height="428" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="32" y="34" class="title">4×4 因果自注意力权重矩阵 A = softmax(QKᵀ / √d_k + M)</text>
+  <text x="32" y="54" class="subtitle">[数值验证] 序列：“深度 / 学习 / 非常 / 有趣”（d_k = 4, √d_k = 2），斜线格为严格屏蔽的未来位置</text>
+  <text x="364" y="82" text-anchor="middle" class="axis-label">Key（被查阅的历史词元列 j）→</text>
+  <text x="34" y="234" text-anchor="middle" class="axis-label" transform="rotate(-90 34 234)">Query（当前提问词元行 i）↓</text>
+  <text x="202.0" y="100" text-anchor="middle" class="label-bold">j=1: “深度”</text>
+  <text x="310.0" y="100" text-anchor="middle" class="label-bold">j=2: “学习”</text>
+  <text x="418.0" y="100" text-anchor="middle" class="label-bold">j=3: “非常”</text>
+  <text x="526.0" y="100" text-anchor="middle" class="label-bold">j=4: “有趣”</text>
+  <text x="136" y="145.0" text-anchor="end" class="label-bold">i=1: “深度”</text>
+  <rect x="148" y="110" width="108" height="62" fill="#1e3a8a" stroke="#64748b" stroke-width="1"/>
+  <text x="202.0" y="139.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">1.0000</text>
+  <text x="202.0" y="157.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#e2e8f0">score=1.0</text>
+  <rect x="256" y="110" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="310.0" y="137.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="310.0" y="155.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <rect x="364" y="110" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="418.0" y="137.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="418.0" y="155.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <rect x="472" y="110" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="526.0" y="137.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="526.0" y="155.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <text x="136" y="207.0" text-anchor="end" class="label-bold">i=2: “学习”</text>
+  <rect x="148" y="172" width="108" height="62" fill="#596ea9" stroke="#64748b" stroke-width="1"/>
+  <text x="202.0" y="201.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">0.7311</text>
+  <text x="202.0" y="219.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#e2e8f0">score=2.0</text>
+  <rect x="256" y="172" width="108" height="62" fill="#bdc6dd" stroke="#64748b" stroke-width="1"/>
+  <text x="310.0" y="201.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.2689</text>
+  <text x="310.0" y="219.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=1.0</text>
+  <rect x="364" y="172" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="418.0" y="199.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="418.0" y="217.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <rect x="472" y="172" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="526.0" y="199.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="526.0" y="217.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <text x="136" y="269.0" text-anchor="end" class="label-bold">i=3: “非常”</text>
+  <rect x="148" y="234" width="108" height="62" fill="#e4e9f2" stroke="#64748b" stroke-width="1"/>
+  <text x="202.0" y="263.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.0900</text>
+  <text x="202.0" y="281.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=0.0</text>
+  <rect x="256" y="234" width="108" height="62" fill="#677ab0" stroke="#64748b" stroke-width="1"/>
+  <text x="310.0" y="263.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">0.6652</text>
+  <text x="310.0" y="281.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#e2e8f0">score=2.0</text>
+  <rect x="364" y="234" width="108" height="62" fill="#c3cbe0" stroke="#64748b" stroke-width="1"/>
+  <text x="418.0" y="263.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.2447</text>
+  <text x="418.0" y="281.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=1.0</text>
+  <rect x="472" y="234" width="108" height="62" fill="url(#maskHatch)" stroke="#94a3b8" stroke-width="1"/>
+  <text x="526.0" y="261.0" text-anchor="middle" class="mono" fill="#64748b">-∞ → 0.00</text>
+  <text x="526.0" y="279.0" text-anchor="middle" class="label-muted">未来屏蔽</text>
+  <text x="136" y="331.0" text-anchor="end" class="label-bold">i=4: “有趣”</text>
+  <rect x="148" y="296" width="108" height="62" fill="#e2e7f0" stroke="#64748b" stroke-width="1"/>
+  <text x="202.0" y="325.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.1015</text>
+  <text x="202.0" y="343.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=1.0</text>
+  <rect x="256" y="296" width="108" height="62" fill="#95a3c8" stroke="#64748b" stroke-width="1"/>
+  <text x="310.0" y="325.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#ffffff">0.4551</text>
+  <text x="310.0" y="343.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#e2e8f0">score=2.5</text>
+  <rect x="364" y="296" width="108" height="62" fill="#bcc5dd" stroke="#64748b" stroke-width="1"/>
+  <text x="418.0" y="325.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.2760</text>
+  <text x="418.0" y="343.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=2.0</text>
+  <rect x="472" y="296" width="108" height="62" fill="#d4dae9" stroke="#64748b" stroke-width="1"/>
+  <text x="526.0" y="325.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="14" font-weight="700" fill="#0f172a">0.1674</text>
+  <text x="526.0" y="343.0" text-anchor="middle" font-family="'JetBrains Mono', 'DejaVu Sans Mono', Consolas, monospace" font-size="10" fill="#475569">score=1.5</text>
+  <text x="608" y="100" class="label-bold">行和 / 权重色标</text>
+  <text x="608" y="145.0" class="mono">Σ = 1.00</text>
+  <text x="608" y="207.0" class="mono">Σ = 1.00</text>
+  <text x="608" y="269.0" class="mono">Σ = 1.00</text>
+  <text x="608" y="331.0" class="mono">Σ = 1.00</text>
+  <rect x="676" y="110.0" width="18" height="13.0" fill="#1e3a8a"/>
+  <rect x="676" y="122.4" width="18" height="13.0" fill="#294490"/>
+  <rect x="676" y="134.8" width="18" height="13.0" fill="#354e96"/>
+  <rect x="676" y="147.2" width="18" height="13.0" fill="#40589c"/>
+  <rect x="676" y="159.6" width="18" height="13.0" fill="#4c62a2"/>
+  <rect x="676" y="172.0" width="18" height="13.0" fill="#576da8"/>
+  <rect x="676" y="184.4" width="18" height="13.0" fill="#6377ae"/>
+  <rect x="676" y="196.8" width="18" height="13.0" fill="#6e81b4"/>
+  <rect x="676" y="209.2" width="18" height="13.0" fill="#7a8bba"/>
+  <rect x="676" y="221.6" width="18" height="13.0" fill="#8595c0"/>
+  <rect x="676" y="234.0" width="18" height="13.0" fill="#919fc6"/>
+  <rect x="676" y="246.4" width="18" height="13.0" fill="#9ca9cc"/>
+  <rect x="676" y="258.8" width="18" height="13.0" fill="#a8b3d2"/>
+  <rect x="676" y="271.2" width="18" height="13.0" fill="#b3bdd8"/>
+  <rect x="676" y="283.6" width="18" height="13.0" fill="#bfc7de"/>
+  <rect x="676" y="296.0" width="18" height="13.0" fill="#cad2e4"/>
+  <rect x="676" y="308.4" width="18" height="13.0" fill="#d6dcea"/>
+  <rect x="676" y="320.8" width="18" height="13.0" fill="#e1e6f0"/>
+  <rect x="676" y="333.2" width="18" height="13.0" fill="#edf0f6"/>
+  <rect x="676" y="345.6" width="18" height="13.0" fill="#f8fafc"/>
+  <rect x="676" y="110" width="18" height="248" fill="none" stroke="#64748b" stroke-width="1"/>
+  <text x="700" y="114.0" class="tick">1.0</text>
+  <text x="700" y="238.0" class="tick">0.5</text>
+  <text x="700" y="362.0" class="tick">0.0</text>
+  <text x="32" y="404" class="label-muted">注：下三角每行权重严格归一化为 1.00；前缀 3 词与完整 4 词在前 3 行输出最大绝对误差为 0.00e+00（因果不变性）。</text>
+</svg>
