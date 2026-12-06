@@ -63,6 +63,7 @@ async function renderDiagram() {
             primaryBorderColor: '#60A5FA',
             lineColor: '#94A3B8',
             fontFamily: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+            fontSize: '13px',
           }
         : {
             primaryColor: '#EEF4FA',
@@ -70,14 +71,15 @@ async function renderDiagram() {
             primaryBorderColor: '#234E85',
             lineColor: '#3B5B84',
             fontFamily: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+            fontSize: '13px',
           },
       flowchart: {
-        useMaxWidth: true,
+        useMaxWidth: false,
         htmlLabels: true,
         curve: 'basis',
-        padding: 16,
+        padding: 20,
         nodeSpacing: 36,
-        rankSpacing: 44,
+        rankSpacing: 46,
       },
     })
     const code = decodeBase64Utf8(props.codeB64)

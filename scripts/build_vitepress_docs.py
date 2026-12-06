@@ -132,7 +132,20 @@ def parse_quarto_manifest(quarto_yml: Path) -> BookManifest:
 
 def _clean_bib_value(raw: str) -> str:
     val = raw.strip()
-    val = val.replace(r"{\'e}", "é").replace(r"{\L}", "Ł").replace(r"\&", "&")
+    replacements = {
+        r"{\'e}": "é",
+        r"\'e": "é",
+        r"{\'o}": "ó",
+        r"\'o": "ó",
+        r"{\'I}": "Í",
+        r"\'I": "Í",
+        r"{\~n}": "ñ",
+        r"\~n": "ñ",
+        r"{\L}": "Ł",
+        r"\&": "&",
+    }
+    for src, dst in replacements.items():
+        val = val.replace(src, dst)
     val = re.sub(r"[{}]", "", val)
     return re.sub(r"\s+", " ", val).strip()
 
@@ -397,6 +410,7 @@ def convert_qmd_to_vitepress(
     text = re.sub(r"(?<!\\)\$(?!\$)((?:[^$\n\\]|\\.)+?)(?<!\\)\$", repl_inline_math, text)
 
     # 4. Stash Figures ![cap](../assets/figures/foo.svg){#fig-...}
+    # Note: render caption via Markdown slot so $math$ and `code` inside captions work natively.
     def repl_fig(match: re.Match[str]) -> str:
         cap = match.group(1).strip()
         rel_path = match.group(2).strip()
@@ -405,11 +419,14 @@ def convert_qmd_to_vitepress(
         fid = lbl_m.group(1) if lbl_m else ""
         fig_lbl = targets[fid].label if fid in targets else "图"
         svg_name = Path(rel_path).name
+        plain_alt = re.sub(r"[`$]", "", cap)
         return stash(
             f'<BookFigure id="{html.escape(fid, quote=True)}" '
             f'src="/figures/{html.escape(svg_name, quote=True)}" '
             f'label="{html.escape(fig_lbl, quote=True)}" '
-            f'caption="{html.escape(cap, quote=True)}" />'
+            f'caption="{html.escape(plain_alt, quote=True)}">\n\n'
+            f"**{fig_lbl}**：{cap}\n\n"
+            "</BookFigure>"
         )
 
     text = re.sub(r"!\[(.*?)\]\(([^)]+)\)(?:\{([^}]*)\})?", repl_fig, text)
@@ -544,7 +561,7 @@ def convert_qmd_to_vitepress(
             k = j
             while k < len(lines) and not lines[k].strip():
                 k += 1
-            caption_html = ""
+            caption_md = ""
             tbl_id = ""
             if k < len(lines) and lines[k].strip().startswith(": "):
                 cap_line = lines[k].strip()[2:].strip()
@@ -553,18 +570,17 @@ def convert_qmd_to_vitepress(
                     tbl_id = lbl_m.group(1)
                     cap_txt = cap_line[: lbl_m.start()].strip()
                     tbl_lbl = targets[tbl_id].label if tbl_id in targets else "表"
-                    caption_html = f'<p class="table-caption book-table-caption"><strong>{tbl_lbl}</strong>：{cap_txt}</p>'
+                    caption_md = f"**{tbl_lbl}**：{cap_txt}"
                 else:
-                    caption_html = f'<p class="table-caption book-table-caption">{cap_line}</p>'
+                    caption_md = cap_line
                 j = k + 1
 
             id_attr = f' id="{html.escape(tbl_id, quote=True)}"' if tbl_id else ""
             out.append(f'<div{id_attr} class="book-table-wrap">')
             out.append("")
             out.extend(tbl_lines)
-            if caption_html:
-                out.append("")
-                out.append(caption_html)
+            if caption_md:
+                out.extend(["", '<div class="book-table-caption">', "", caption_md, "", "</div>"])
             out.append("")
             out.append("</div>")
             i = j
@@ -587,7 +603,12 @@ def convert_qmd_to_vitepress(
             out.append(f'  <li id="ref-{html.escape(key, quote=True)}">{joined}</li>')
         out.append("</ol>")
 
-    rebuilt = "\n".join(out)
+    # Fix CommonMark CJK punctuation boundary emphasis edge cases outside code/math placeholders
+    rebuilt_raw = "\n".join(out)
+    rebuilt_raw = re.sub(r"([\u4e00-\u9fff])\*\*([（(“「《【\[])", r"\1 **\2", rebuilt_raw)
+    rebuilt_raw = re.sub(r"([）)”」》】\]%！？。])\*\*(?=[\u4e00-\u9fff])", r"\1** ", rebuilt_raw)
+
+    rebuilt = rebuilt_raw
     for _ in range(4):
         if "@@VPPH" not in rebuilt:
             break

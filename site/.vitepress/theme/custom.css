@@ -419,22 +419,43 @@
   background: var(--vp-c-bg-soft);
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
-  padding: 18px 14px;
+  padding: 18px 16px;
   overflow-x: auto;
 }
 
 .book-mermaid-frame svg {
   display: block;
-  max-width: 100%;
+  max-width: none;
   height: auto;
   margin: 0 auto;
 }
 
-.book-figure-caption {
+/* Override .vp-doc line-height: 1.9 inside Mermaid foreignObject so boxes never clip */
+.book-mermaid-frame svg,
+.book-mermaid-frame foreignObject,
+.book-mermaid-frame .nodeLabel,
+.book-mermaid-frame .edgeLabel,
+.book-mermaid-frame .cluster-label {
+  font-size: 13px !important;
+  line-height: 1.32 !important;
+}
+
+.book-mermaid-frame p {
+  margin: 0 !important;
+  line-height: 1.32 !important;
+}
+
+.book-figure-caption,
+.vp-doc .book-figure-caption p {
+  margin: 0;
   margin-top: 0.7rem;
   font-size: 0.88rem;
   line-height: 1.55;
   color: var(--vp-c-text-3);
+}
+
+.vp-doc .book-figure-caption p {
+  margin-top: 0;
 }
 
 /* Clean booktabs-style tables without heavy vertical cell borders */
@@ -474,11 +495,13 @@
   background-color: color-mix(in srgb, var(--vp-c-bg-soft) 55%, transparent);
 }
 
-.book-table-caption {
+.book-table-caption,
+.vp-doc .book-table-caption p {
   margin-top: 0.65rem;
   margin-bottom: 0;
   text-align: center;
   font-size: 0.88rem;
+  line-height: 1.55;
   color: var(--vp-c-text-3);
 }
 

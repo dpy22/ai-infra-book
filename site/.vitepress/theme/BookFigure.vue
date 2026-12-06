@@ -50,7 +50,9 @@ onBeforeUnmount(() => {
       <span class="book-figure-zoom-hint">点击放大</span>
     </div>
     <figcaption class="book-figure-caption">
-      <strong v-if="label">{{ label }}</strong><span v-if="label">：</span>{{ caption }}
+      <slot>
+        <strong v-if="label">{{ label }}</strong><span v-if="label">：</span>{{ caption }}
+      </slot>
     </figcaption>
 
     <Teleport to="body">
