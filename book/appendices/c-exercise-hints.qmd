@@ -543,7 +543,10 @@
 2. **MCTS 并行树 CoW 共享理论上限**
    - 显存节约比例公式为：
      $$
-     \text{Saved}(N) = 1 - \frac{S_{\mathrm{shared}} + N \cdot S_{\mathrm{leaf}}}{N \cdot (S_{\mathrm{shared}} + S_{\mathrm{leaf}})} = \frac{(N - 1) \cdot S_{\mathrm{shared}}}{N \cdot (S_{\mathrm{shared}} + S_{\mathrm{leaf}})}
+     \begin{aligned}
+     \text{Saved}(N) &= 1 - \frac{S_{\mathrm{shared}} + N \cdot S_{\mathrm{leaf}}}{N \cdot (S_{\mathrm{shared}} + S_{\mathrm{leaf}})} \\
+     &= \frac{(N - 1) \cdot S_{\mathrm{shared}}}{N \cdot (S_{\mathrm{shared}} + S_{\mathrm{leaf}})}
+     \end{aligned}
      $$
    - 令 $N \to \infty$，得理论极限上限为 $\lim_{N \to \infty} \text{Saved}(N) = \dfrac{S_{\mathrm{shared}}}{S_{\mathrm{shared}} + S_{\mathrm{leaf}}}$。
    - 代入 $S_{\mathrm{shared}} = 4{,}096,\; S_{\mathrm{leaf}} = 1{,}024$，极限上限为 $\frac{4{,}096}{5{,}120} = \mathbf{80.0\%}$；可见在 $N = 32$ 时（$77.5\%$）已吃下超过 $96\%$ 的理论共享红利。
@@ -569,7 +572,10 @@
    - 忽略毫秒级固定开销，单 Token 从 $7.0\,\mathrm{GB/s}$ NVMe 读取耗时为 $\frac{320 \times 1{,}024\,\mathrm{B}}{7.0 \times 10^9\,\mathrm{B/s}} \approx 46.811\,\mu\mathrm{s/tok}$。
    - 在 8 卡 H100（合计有效算力 $3{,}956\,\mathrm{TFLOPS}$）上，原地重算的单 Token 均摊耗时为线性层常数项加上注意力二次项：
      $$
-     \frac{2 \times 70.55 \times 10^9 + 2 \times 80 \times 64 \times 128 \cdot S}{3{,}956 \times 10^{12}} \approx 35.667\,\mu\mathrm{s} + 3.313 \times 10^{-4} \cdot S\,\mu\mathrm{s}
+     \begin{aligned}
+     t_{\mathrm{recomp}}(S) &= \frac{2 \times 70.55 \times 10^9 + 2 \times 80 \times 64 \times 128 \cdot S}{3{,}956 \times 10^{12}} \\
+     &\approx 35.667\,\mu\mathrm{s} + 3.313 \times 10^{-4} \cdot S\,\mu\mathrm{s}
+     \end{aligned}
      $$
    - 令两者相等，解得临界序列长度：
      $$

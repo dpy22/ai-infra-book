@@ -126,27 +126,7 @@ FlashAttention 的执行策略干净得像一件精密的瑞士钟表。我们�
 
 如 @fig-ch08-flash-decoding 所示，FlashDecoding 把单步长上下文 Decode 注意力拆成干净利落的两阶段流水线：
 
-```{mermaid}
-%%| label: fig-ch08-flash-decoding
-%%| fig-cap: "FlashDecoding Split-K 沿历史 KV 序列维度切分并行计算与 Log-Sum-Exp 归约流程"
-flowchart LR
-    Q["单步 Query 向量 q_t<br/>[1, d_h]"] --> S1
-    Q --> S2
-    Q --> SP
-
-    subgraph PAR["阶段 1：沿历史 KV 序列维切分为 P 份并行计算（喂饱全部 132 个 SM）"]
-        direction TB
-        S1["Split 1 (SM 组 A)<br/>处理 K_1, V_1 → 输出 (o_hat[1], LSE[1])"]
-        S2["Split 2 (SM 组 B)<br/>处理 K_2, V_2 → 输出 (o_hat[2], LSE[2])"]
-        SP["Split P (SM 组 Z)<br/>处理 K_P, V_P → 输出 (o_hat[P], LSE[P])"]
-    end
-
-    S1 --> RED
-    S2 --> RED
-    SP --> RED
-
-    RED["阶段 2：轻量归约核（Reduction）<br/>按 LSE[p] = m[p] + ln(l[p]) 精确加权合并<br/>输出全局精确向量 o_t"]
-```
+![FlashDecoding Split-K 沿历史 KV 序列维度切分并行计算与 Log-Sum-Exp 归约流程](../assets/figures/ch08-flash-decoding.svg){#fig-ch08-flash-decoding}
 
 在**阶段 1**，引擎将长达 $S_{\mathrm{kv}}$ 的历史 KV Cache 沿序列轴均匀切分为 $P$ 段（例如 $P = 32$ 份 Split），把所有 $B \times H_{\mathrm{KV}} \times P$ 个子任务同时派发给 GPU——刚才只有 $8$ 个线程块的 GQA 解码瞬间裂变为 $8 \times 32 = \mathbf{256}$ **个线程块**，一举把 H100 全部 $132$ 个 SM 填到 **$100\%$ 满载**！每个分片线程块独立执行一次微型 FlashAttention，算出本分片的局部归一化输出 $\hat{\mathbf{o}}^{(p)}$。接下来为了在阶段 2 把这 $P$ 份局部答案精确拼接起来，我们还需要把每个分片的“局部最大值 $m^{(p)}$ 与局部指数和 $\ell^{(p)}$”传给归约核；与其传两个数，不如把它们浓缩进同一个既防溢出又完全无损的对数标量——**对数指数和（Log-Sum-Exp, $\mathrm{LSE}^{(p)}$）**（留意它的逆运算：$e^{\mathrm{LSE}^{(p)}} = e^{m^{(p)}} \cdot \ell^{(p)} = \sum_{j \in \text{Split } p} e^{s_j}$，它其实恰好就是该分片原始未平移指数和的对数值！）：
 

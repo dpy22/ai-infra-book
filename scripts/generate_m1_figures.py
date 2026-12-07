@@ -420,26 +420,35 @@ def build_ch03_roofline_svg() -> str:
             f'stroke="{color}" stroke-width="1" stroke-dasharray="3,3" opacity="0.7"/>'
         )
 
-    # Ridge annotations
+    # Ridge annotations (placed in clear open whitespace away from curves and ridge lines)
+    h100_rx = map_x(m1_sim.H100_SXM5.ridge_point)
     h100_ry = map_y(m1_sim.H100_SXM5.peak_fp16_tflops)
     rtx_rx = map_x(m1_sim.RTX_4070_LAPTOP.ridge_point)
     rtx_ry = map_y(m1_sim.RTX_4070_LAPTOP.peak_fp16_tflops)
     lines.append(
-        f'  <text x="{h100_rx - 8:.1f}" y="{h100_ry + 18:.1f}" text-anchor="end" '
+        f'  <text x="{h100_rx + 8:.1f}" y="{h100_ry + 68:.1f}" text-anchor="start" '
         'class="label-bold" fill="#1d4ed8">'
-        f"H100 拐点 I*={m1_sim.H100_SXM5.ridge_point:.1f} (989 TFLOPS)</text>"
+        f"H100 拐点 I*={m1_sim.H100_SXM5.ridge_point:.1f}</text>"
     )
     lines.append(
-        f'  <text x="{rtx_rx - 8:.1f}" y="{rtx_ry + 18:.1f}" text-anchor="end" '
-        'class="label-bold" fill="#0f766e">'
-        f"4070 Laptop 拐点 I*={m1_sim.RTX_4070_LAPTOP.ridge_point:.1f} (40.1 TFLOPS)</text>"
+        f'  <text x="{h100_rx + 8:.1f}" y="{h100_ry + 83:.1f}" text-anchor="start" '
+        'class="label-muted" fill="#1d4ed8">(989 TFLOPS)</text>'
+    )
+    lines.append(
+        f'  <text x="{rtx_rx - 4:.1f}" y="{rtx_ry - 21:.1f}" text-anchor="end" '
+        'class="label-bold" fill="#0f766e">4070 Laptop 拐点</text>'
+    )
+    lines.append(
+        f'  <text x="{rtx_rx - 4:.1f}" y="{rtx_ry - 7:.1f}" text-anchor="end" '
+        'class="label-muted" fill="#0f766e">'
+        f"I*={m1_sim.RTX_4070_LAPTOP.ridge_point:.1f} (40.1 TFLOPS)</text>"
     )
 
     # Plot GEMV (M=1), small batch (M=32), and GEMM (M=1024) operating points
-    for m_val, tag, dx_h, dy_h, dx_r, dy_r in (
-        (1, "M=1 (Decode GEMV)", 10, -10, 10, 16),
-        (32, "M=32 (小批)", -10, -10, 10, 16),
-        (1024, "M=1024 (Prefill GEMM)", 74, 36, -10, 20),
+    for m_val, tag in (
+        (1, "M=1 (Decode GEMV)"),
+        (32, "M=32 (小批)"),
+        (1024, "M=1024 (Prefill GEMM)"),
     ):
         rh = m1_sim.analyze_gemm_roofline(m1_sim.H100_SXM5, m=m_val, k=4096, n=4096)
         rr = m1_sim.analyze_gemm_roofline(m1_sim.RTX_4070_LAPTOP, m=m_val, k=4096, n=4096)
@@ -451,27 +460,50 @@ def build_ch03_roofline_svg() -> str:
             f'  <circle cx="{hx:.1f}" cy="{hy:.1f}" r="5.5" fill="#1d4ed8" '
             'stroke="#ffffff" stroke-width="1.5"/>'
         )
-        anchor_h = "end" if (dx_h < 0 or m_val == 1024) else "start"
-        anchor_r = "end" if dx_r < 0 else "start"
         h_val_str = (
             f"{rh.attainable_tflops:.2f}"
             if rh.attainable_tflops < 10.0
             else f"{rh.attainable_tflops:.1f}"
         )
-        lines.append(
-            f'  <text x="{hx + dx_h:.1f}" y="{hy + dy_h:.1f}" text-anchor="{anchor_h}" '
-            f'class="label" fill="#1e3a8a">{escape(tag)} ({h_val_str} TFLOPS)</text>'
-        )
+        if m_val == 1:
+            lines.append(
+                f'  <text x="{hx + 10:.1f}" y="{hy + 13:.1f}" text-anchor="start" '
+                f'class="label" fill="#1e3a8a">{escape(tag)}</text>'
+            )
+            lines.append(
+                f'  <text x="{hx + 10:.1f}" y="{hy + 27:.1f}" text-anchor="start" '
+                f'class="label-muted" fill="#1e3a8a">{h_val_str} TFLOPS</text>'
+            )
+        elif m_val == 32:
+            lines.append(
+                f'  <text x="{hx - 10:.1f}" y="{hy - 11:.1f}" text-anchor="end" '
+                f'class="label" fill="#1e3a8a">{escape(tag)} ({h_val_str} TFLOPS)</text>'
+            )
+        else:
+            lines.append(
+                f'  <text x="{hx + 16:.1f}" y="{hy + 22:.1f}" text-anchor="middle" '
+                f'class="label" fill="#1e3a8a">{escape(tag)}</text>'
+            )
+            lines.append(
+                f'  <text x="{hx + 16:.1f}" y="{hy + 37:.1f}" text-anchor="middle" '
+                f'class="label-muted" fill="#1e3a8a">{h_val_str} TFLOPS</text>'
+            )
 
         # 4070 square marker
         lines.append(
             f'  <rect x="{rx - 4.8:.1f}" y="{ry - 4.8:.1f}" width="9.6" height="9.6" '
             'fill="#0f766e" stroke="#ffffff" stroke-width="1.4"/>'
         )
-        lines.append(
-            f'  <text x="{rx + dx_r:.1f}" y="{ry + dy_r:.1f}" text-anchor="{anchor_r}" '
-            f'class="label-muted" fill="#0f766e">{rr.attainable_tflops:.2f} TFLOPS</text>'
-        )
+        if m_val == 1024:
+            lines.append(
+                f'  <text x="{rx:.1f}" y="{ry + 20:.1f}" text-anchor="middle" '
+                f'class="label-muted" fill="#0f766e">{rr.attainable_tflops:.2f} TFLOPS</text>'
+            )
+        else:
+            lines.append(
+                f'  <text x="{rx + 10:.1f}" y="{ry + 16:.1f}" text-anchor="start" '
+                f'class="label-muted" fill="#0f766e">{rr.attainable_tflops:.2f} TFLOPS</text>'
+            )
 
     # Regime labels
     lines.append(

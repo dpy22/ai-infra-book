@@ -86,28 +86,7 @@ $$ {#eq-ch20-naive-scan}
 
 基于这一深刻洞察，XGrammar 构建了三层递进式系统优化，如 @fig-ch20-xgrammar-arch 与 @fig-ch20-bitmask-pipeline 所示：
 
-```{mermaid}
-%%| label: fig-ch20-xgrammar-arch
-%%| fig-cap: "XGrammar 结构化解码引擎双轨架构：离线词表静动分离编译与运行时 CPU/GPU 异步位掩码流水线"
-flowchart LR
-    Schema["JSON Schema / EBNF / CFG"] --> Compiler["离线文法编译器<br/>(规则内联 + PDA 构建)"]
-    Vocab["全量词表 V=151,936"] --> Split{"词表静动划分<br/>(每个 PDA 规则位置)"}
-    Compiler --> Split
-    Split -->|"~99% 上下文无关词元"| StaticMask["预计算自适应位掩码表<br/>(紧凑 Bitmask 缓存)"]
-    Split -->|"~1% 上下文相关词元"| DynList["极短动态候选列表<br/>(含栈边界符号)"]
-
-    subgraph Runtime ["运行时异步流水线（与 GPU Step t 重叠）"]
-        PDA["轻量级持久化 PDA 栈<br/>(O(1) 拷贝与回退)"] --> DynCheck["运行时仅校验 ~1% 动态词元"]
-        DynCheck --> Merge["按位或合成 18.55 KiB<br/>uint32 位掩码"]
-    end
-
-    StaticMask --> Merge
-    DynList --> DynCheck
-
-    Merge -->|"DMA 拷贝 18.55 KiB"| GPUKernel["GPU 原地 Logits Mask 核<br/>(bit=0 → -inf)"]
-    GPUKernel --> Sampler["Softmax + Top-k/p 采样"]
-    Sampler -->|"回传 4B 选中 Token ID"| PDA
-```
+![XGrammar 结构化解码引擎双轨架构：离线词表静动分离编译与运行时 CPU/GPU 异步位掩码流水线](../assets/figures/ch20-xgrammar-arch.svg){#fig-ch20-xgrammar-arch}
 
 第一层破局是**上下文无关词元与上下文相关词元的静动分离（Context-Independent vs. Context-Dependent Token Splitting）**。在编译阶段（仅需数毫秒，且同一 Schema 可跨千百万次请求缓存复用），XGrammar 针对 CFG 中的每一个局部解析位置，自动把 $15$ 万词表劈成两半：凡是仅凭当前局部规则即可唯一判定接受或拒绝的词元（统计上占全部词表的 **$\sim 99\%$**），全部归入**上下文无关词元（Context-Independent Tokens）**，提前离线编译成静态允许位图；只有那些在匹配完局部规则末尾后必须弹栈查看调用者后续规则才能定夺的极少数词元（仅占 **$\sim 1\%$**，约 $1{,}500$ 个左右），才被记入该位置的**上下文相关词元列表（Context-Dependent Tokens）**。于是运行时每步 CPU 需要检查的词元数直接锐减了近 $100$ 倍！
 

@@ -124,6 +124,12 @@ async function copyBibtex() {
           <a class="home-btn home-btn-secondary" :href="withBase('/chapters/13-mini-vllm-capstone')">
             Mini-vLLM 实战
           </a>
+          <a
+            class="home-btn home-btn-secondary"
+            href="https://github.com/dpy22/ai-infra-book/releases/latest/download/ai-infra-book.pdf"
+          >
+            下载 PDF 版
+          </a>
         </div>
       </section>
 

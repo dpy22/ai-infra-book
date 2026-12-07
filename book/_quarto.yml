@@ -10,7 +10,7 @@ book:
   repo-url: "https://github.com/dpy22/ai-infra-book"
   page-footer:
     left: "© 2026 Peiyao Duan · CC BY-NC-SA 4.0（非商业用途）"
-    right: "[在线版](https://dpy22.github.io/ai-infra-book/) · [GitHub](https://github.com/dpy22/ai-infra-book)"
+    right: "[在线版](https://dpy22.github.io/ai-infra-book/) · [PDF 下载](https://github.com/dpy22/ai-infra-book/releases/latest/download/ai-infra-book.pdf) · [GitHub](https://github.com/dpy22/ai-infra-book)"
   search: true
   reader-mode: true
   page-navigation: true
@@ -90,17 +90,17 @@ format:
     documentclass: ctexbook
     pdf-engine: xelatex
     papersize: a4
-    fontsize: 10.5pt
+    fontsize: 12pt
     geometry:
       - top=25mm
       - bottom=25mm
-      - left=24mm
-      - right=24mm
+      - left=23mm
+      - right=23mm
     toc: true
     lof: true
     lot: true
     colorlinks: true
-    linkcolor: "techblue"
-    urlcolor: "techblue"
-    citecolor: "techblue"
+    linkcolor: "inkblack"
+    urlcolor: "inkdark"
+    citecolor: "inkdark"
     include-in-header: latex/preamble.tex

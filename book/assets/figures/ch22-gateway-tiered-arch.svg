@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="440" viewBox="0 0 880 440" role="img" aria-label="KV-Aware 智能网关与 HBM / DRAM / NVMe 三级全局 KV 缓存池" shape-rendering="geometricPrecision">
+  <title>KV-Aware 智能网关与 HBM / DRAM / NVMe 三级全局 KV 缓存池</title>
+  <defs>
+    <style>
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#3d4756"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#234e85"/>
+    </marker>
+    <marker id="arr-warm" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#b83b2a"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#1d6f63"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="878" height="438" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 870,1.6 Q 878.4,1.6 878.4,10 L 878.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 870,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 878.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
+  <text x="30" y="33" class="title">KV-Aware 智能网关与 HBM / DRAM / NVMe 三级全局 KV 缓存池</text>
+  <text x="30" y="53" class="subtitle">网关联合缓存亲和与有界负载路由；底层按带宽-容量梯度构建三级异步预取与卸载存储金字塔</text>
+  <rect x="34.0" y="90.0" width="210.0" height="56.0" rx="6.0" fill="#ffffff" stroke="#3d4756" stroke-width="1.2"/>
+  <text x="139.0" y="121.9" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">海量多租户 / Agent 流量</text>
+  <rect x="320.0" y="86.0" width="526.0" height="64.0" rx="6.0" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.5"/>
+  <text x="583.0" y="114.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">KV-Aware 智能网关</text>
+  <text x="583.0" y="129.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">前缀哈希树索引 + 有界负载联合代价路由（防单点热点排队雪崩）</text>
+  <path d="M 244.0,118.0 L 320.0,118.0" fill="none" stroke="#3d4756" stroke-width="1.5" marker-end="url(#arr)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="34.0" y="180.0" width="812.0" height="84.0" rx="8" fill="#eef4fa" stroke="#8fb2d9" stroke-width="1.2"/>
+  <text x="46.0" y="199.0" text-anchor="start" class="label-bold" fill="#17345c">L1：本地 GPU HBM3 (~3.35 TB/s)</text>
+  <rect x="56.0" y="210.0" width="216.0" height="42.0" rx="6.0" fill="#ffffff" stroke="#3d4756" stroke-width="1.2"/>
+  <text x="164.0" y="227.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">推理节点 1 (P/D)</text>
+  <text x="164.0" y="242.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">高命中 + 低排队首选</text>
+  <rect x="332.0" y="210.0" width="216.0" height="42.0" rx="6.0" fill="#ffffff" stroke="#3d4756" stroke-width="1.2"/>
+  <text x="440.0" y="227.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">推理节点 2 (P/D)</text>
+  <text x="440.0" y="242.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">热点溢出次选备节点</text>
+  <rect x="608.0" y="210.0" width="216.0" height="42.0" rx="6.0" fill="#ffffff" stroke="#3d4756" stroke-width="1.2"/>
+  <text x="716.0" y="227.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">推理节点 N (P/D)</text>
+  <text x="716.0" y="242.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">潮汐弹性角色重配</text>
+  <path d="M 430.0,150.0 L 430.0,166.0 L 294.0,166.0 L 294.0,231.0 L 272.0,231.0" fill="none" stroke="#234e85" stroke-width="1.5" marker-end="url(#arr-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 580.0,150.0 L 580.0,166.0 L 440.0,166.0 L 440.0,210.0" fill="none" stroke="#234e85" stroke-width="1.5" marker-end="url(#arr-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 720.0,150.0 L 720.0,210.0" fill="none" stroke="#1d6f63" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-teal)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="34.0" y="292.0" width="812.0" height="56.0" rx="6.0" fill="url(#ed-tint-teal)" stroke="#1d6f63" stroke-width="1.2"/>
+  <text x="440.0" y="316.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">L2 容量层：宿主机 DRAM + 远端集群 RDMA 内存池</text>
+  <text x="440.0" y="331.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">Mooncake / LMCache 分布式内存对象存储（数十 TiB 级，~45–50 GB/s）</text>
+  <rect x="34.0" y="374.0" width="812.0" height="54.0" rx="6.0" fill="#f7f6f2" stroke="#647084" stroke-width="1.2"/>
+  <text x="440.0" y="397.7" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">L3 持久层：本地 NVMe SSD / 高速并行文件系统</text>
+  <text x="440.0" y="412.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">数十至数百 TiB 级超长会话与 RAG 文档冷缓存（~7 GB/s，需满足 T_load &lt; T_recomp）</text>
+  <path d="M 440.0,264.0 L 440.0,292.0" fill="none" stroke="#1d6f63" stroke-width="1.5" marker-start="url(#arr-teal)" marker-end="url(#arr-teal)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="502.2" y="270.0" width="171.7" height="16.0" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#a8d9d0" stroke-width="0.8"/>
+  <text x="588.0" y="281.1" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.0" font-weight="600" fill="#1d6f63">PCIe 5.0 / RDMA 逐层异步换出与预取</text>
+  <path d="M 440.0,348.0 L 440.0,374.0" fill="none" stroke="#3d4756" stroke-width="1.5" marker-start="url(#arr)" marker-end="url(#arr)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="502.3" y="353.0" width="115.3" height="16.0" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#d8d4ca" stroke-width="0.8"/>
+  <text x="560.0" y="364.1" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.0" font-weight="600" fill="#3d4756">NVMe 异步落盘 / 冷加载</text>
+</svg>

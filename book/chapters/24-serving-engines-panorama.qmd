@@ -14,34 +14,7 @@
 
 无论底层是用 Python 编排还是纯 C++ 编写，一座能够支撑百万并发的现代大规模推理系统，其内部必然沉淀为清晰的三层共性抽象，如 @fig-ch24-panorama 所示。
 
-```{mermaid}
-%%| label: fig-ch24-panorama
-%%| fig-cap: "现代工业级大模型推理引擎的三层共性架构抽象与四大代表系统的重心映射"
-flowchart TB
-    subgraph L1 ["第一层：集群控制与编排面（Control & Orchestration Plane）"]
-        C1["KV-Aware 智能路由<br/>(前缀树索引 + 有界负载)"]
-        C2["PD / EPD 异构编排<br/>(动态角色切换 + 弹性扩缩)"]
-        C3["全局分级 KV 池协调<br/>(HBM / DRAM / NVMe 元数据)"]
-    end
-
-    subgraph L2 ["第二层：实例调度与内存面（Scheduling & Memory Plane）"]
-        S1["零开销异步调度循环<br/>(连续批 + Chunked Prefill)"]
-        S2["显存虚拟化与前缀复用<br/>(Paged / Radix / CoW)"]
-        S3["结构化与投机协同<br/>(XGrammar 异步掩码 + 树验证)"]
-    end
-
-    subgraph L3 ["第三层：算子执行与通信面（Execution & Communication Plane）"]
-        E1["图捕获与自定义融合核<br/>(CUDA Graph / FlashAttention / FlashMLA)"]
-        E2["低精度计算后端<br/>(W4A16 Marlin / FP8 / 原生 FP4)"]
-        E3["多维分布式通信拓扑<br/>(NVLink TP / EP TBO / RDMA KV 迁移)"]
-    end
-
-    L1 -->|"派发请求与跨机 KV 句柄"| L2
-    L2 -->|"下发批次计划与物理块表"| L3
-
-    MapNote["四大系统重心映射：<br/>NVIDIA Dynamo 主攻第一层全局编排；<br/>vLLM 与 SGLang 深耕第二层并双向打通一、三层；<br/>TensorRT-LLM 专注第三层极致硬件编译与执行"]
-    L3 -.-> MapNote
-```
+![现代工业级大模型推理引擎的三层共性架构抽象与四大代表系统的重心映射](../assets/figures/ch24-panorama.svg){#fig-ch24-panorama}
 
 最底层的**执行与通信面（Execution & Communication Plane）**直面 GPU 芯片的物理现实。它的唯一使命是在给定一个具体批次的张量与块表后，以最逼近芯片 Roofline 天花板的效率算完前向传播并返回 Logits。第 @sec-ch08 章的 FlashAttention、第 @sec-ch09 章的 CUDA Graph 与 Triton 融合、第 @sec-ch10 章至第 @sec-ch11 章的 W4A16/FP8/FP4 量化、第 @sec-ch14 章至第 @sec-ch19 章的 TP/PP/EP/MLA/CP 算子与集合通信优化，全部沉淀在这一层。
 

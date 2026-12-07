@@ -23,7 +23,7 @@
 | 第 10–13 章 | `scripts/m3_quant_spec_sim.py`、`scripts/quant_micro_bench.py`、`scripts/mla_absorption_sim.py` | W4A16 分组量化误差、AWQ 显著通道缩放、Speculative Decoding 数学期望与 MLA 矩阵吸收恒等式 |
 | 第 14–18 章 | `scripts/tp_toy_demo.py`、`scripts/moe_ep_sim.py`、`scripts/pd_pp_sim.py`、`scripts/m4_distributed_sim.py` | Megatron 行/列切分恒等式、MoE Dispatch-Combine 与 All-to-All、PD 分离 KV 迁移与流水线气泡计算 |
 | 第 19–24 章 | `scripts/m5_production_sim.py` | 集群长尾排队理论、Goodput 优化曲线、H100/B200 全周期演进与跨章节 SLA 压测推演 |
-| 全书矢量图 | `scripts/svg_theme.py`、`scripts/generate_m1_figures.py` 至 `scripts/generate_m5_figures.py` | 统一字体与配色主题下，全书 29 幅教学 SVG 矢量插图的确定性生成 |
+| 全书矢量图 | `scripts/svg_theme.py`、`scripts/generate_m1_figures.py` 至 `m5`、`scripts/generate_arch_figures.py` | 统一字体与配色主题下，全书 47 幅教学与架构 SVG 矢量插图的确定性生成 |
 
 : 全书配套纯 Python 教学与仿真脚本总表 {#tbl-appendix-script-map}
 

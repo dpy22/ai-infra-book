@@ -116,18 +116,7 @@ def continuous_batching_scheduler_loop(waiting_queue, running_batch, kv_pool, mo
 
 在工业级引擎（如 vLLM）内部，配合上述调度循环，每一条请求的完整生命周期都由一张严谨的四态有限状态机（@fig-ch06-state-machine）管控。
 
-```{mermaid}
-%%| label: fig-ch06-state-machine
-%%| fig-cap: "连续批处理引擎中请求的四态生命周期状态机与状态迁移条件"
-stateDiagram-v2
-    [*] --> WAITING : 新请求抵达网关并完成分词
-    WAITING --> RUNNING : 槽位与 KV 显存充裕，准入调度
-    RUNNING --> RUNNING : 完成一步迭代，未命中终止条件
-    RUNNING --> FINISHED : 命中 EOS / 达 max_tokens / 客户端取消
-    RUNNING --> PREEMPTED : 活跃序列增长耗尽显存，按策略抢占
-    PREEMPTED --> RUNNING : 显存释放后唤醒恢复（Swap-in 回载或重算 Prefill）
-    FINISHED --> [*] : 释放全部 KV 块并关闭响应流
-```
+![连续批处理引擎中请求的四态生命周期状态机与状态迁移条件](../assets/figures/ch06-state-machine.svg){#fig-ch06-state-machine}
 
 ::: {.callout-note collapse="true" title="停下来想一想 6.1：如果新请求一到就全部放进 RUNNING，为什么状态机里必须保留 PREEMPTED 抢占态？（点击展开解析）"}
 既然我们在准入 `WAITING -> RUNNING` 时已经检查过当前显存足够放下新请求的 Prompt，为什么在后续运行过程中还会突然出现显存耗尽、被迫把正在生成的请求踢回 `PREEMPTED` 状态？

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Compile the full Quarto book manuscript in ``book/`` into a typeset Chinese PDF.
 
-Uses Inkscape on Windows (WSL host path) to vector-convert editorial SVGs into PDF
-figures and XeLaTeX + BibTeX from Windows TeX Live 2026 to typeset a publication-grade
-``ctexbook`` PDF without modifying ``book/`` source files.
+Uses Inkscape to vector-convert editorial SVGs into PDF figures and XeLaTeX + BibTeX
+to typeset a traditional monochrome print-grade ``ctexbook`` PDF without modifying
+``book/`` source files. Supports ``--mode digital`` (default balanced single-sided
+layout) and ``--mode print`` (two-sided binding layout with inner/outer margins).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import html
+import keyword
 import re
 import shutil
 import subprocess
@@ -28,6 +30,33 @@ DEFAULT_TEX_BIN_DIRS = (
 )
 
 DEFAULT_WORK_DIR = Path("/mnt/d/Temp/ai_infra_book_pdf_build")
+
+_INTERACTIVE_TITLE_SUFFIX_RE = re.compile(r"\s*[（(]点击展开[^）)]*[）)]\s*$")
+_PART_PREFIX_RE = re.compile(r"^第[一二三四五六七八九十百零\d]+篇[：:\s]*")
+_PYTHON_KEYWORDS = frozenset(keyword.kwlist) | {"self", "cls", "True", "False", "None"}
+_BASH_KEYWORDS = frozenset(
+    {
+        "if",
+        "then",
+        "else",
+        "elif",
+        "fi",
+        "for",
+        "in",
+        "do",
+        "done",
+        "while",
+        "case",
+        "esac",
+        "export",
+        "python",
+        "python3",
+        "pytest",
+        "make",
+        "nsys",
+        "profile",
+    }
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -63,6 +92,26 @@ def find_executable(candidates: tuple[Path, ...], fallback_name: str) -> Path:
     raise FileNotFoundError(
         f"Could not find {fallback_name} in {[str(p) for p in candidates]} or PATH."
     )
+
+
+def format_chinese_date(raw_date: str) -> str:
+    """Format ISO date strings like ``2026-12-06`` into ``2026 年 12 月``."""
+    stripped = raw_date.strip()
+    m = re.match(r"^(\d{4})-(\d{1,2})(?:-\d{1,2})?$", stripped)
+    if m:
+        year = m.group(1)
+        month = int(m.group(2))
+        return f"{year} 年 {month} 月"
+    m_year = re.match(r"^(\d{4})$", stripped)
+    if m_year:
+        return f"{m_year.group(1)} 年"
+    return stripped
+
+
+def strip_part_prefix(title: str) -> str:
+    """Strip redundant ``第一篇：`` prefix when ``ctexbook`` emits ``第X篇``."""
+    cleaned = _PART_PREFIX_RE.sub("", title.strip())
+    return cleaned if cleaned else title.strip()
 
 
 def parse_quarto_manifest(quarto_yml: Path) -> BookManifest:
@@ -247,7 +296,7 @@ UNICODE_CODE_MAP: dict[str, str] = {
 
 
 def sanitize_code_text(text: str) -> str:
-    """Replace characters unsupported by monospace Typewriter fonts in Verbatim blocks."""
+    """Replace characters unsupported by monospace fonts in Verbatim blocks."""
     out = text
     for src, dst in UNICODE_CODE_MAP.items():
         out = out.replace(src, dst)
@@ -256,7 +305,6 @@ def sanitize_code_text(text: str) -> str:
 
 def escape_latex_plain(text: str) -> str:
     """Escape plain LaTeX special characters and normalize tricky Unicode symbols."""
-    # Remove stray combining tilde attached to plain letters if any
     text = text.replace("\u0303", "~")
     replacements = {
         "\\": r"\textbackslash{}",
@@ -282,9 +330,223 @@ def escape_latex_plain(text: str) -> str:
 
 
 def escape_inline_code(code: str) -> str:
-    """Escape text cleanly for ``\\texttt{}``."""
+    """Escape inline code for ``\\texttt{}`` with soft break points at delimiters."""
     code = sanitize_code_text(code)
-    return escape_latex_plain(code)
+    escaped = escape_latex_plain(code)
+    # Insert \hspace{0pt} after natural code delimiters so long identifiers wrap cleanly
+    out: list[str] = []
+    break_chars = set("./-:=,()")
+    i = 0
+    n = len(escaped)
+    while i < n:
+        if escaped.startswith(r"\_", i):
+            out.append(r"\_")
+            if i + 2 < n:
+                out.append(r"\hspace{0pt}")
+            i += 2
+            continue
+        if escaped.startswith(r"\{", i) or escaped.startswith(r"\}", i):
+            out.append(escaped[i : i + 2])
+            i += 2
+            continue
+        if escaped.startswith(r"\text", i):
+            brace_end = escaped.find("}", i)
+            if brace_end != -1:
+                out.append(escaped[i : brace_end + 1])
+                i = brace_end + 1
+                continue
+        ch = escaped[i]
+        out.append(ch)
+        if ch in break_chars and i + 1 < n and escaped[i + 1] != " ":
+            out.append(r"\hspace{0pt}")
+        i += 1
+    return "".join(out)
+
+
+def _escape_fvextra_token(token: str) -> str:
+    """Escape ``\\``, ``{``, ``}`` for ``Verbatim[commandchars=\\\\\\{\\}]``."""
+    out: list[str] = []
+    for ch in token:
+        if ch == "\\":
+            out.append(r"\textbackslash{}")
+        elif ch == "{":
+            out.append(r"\{")
+        elif ch == "}":
+            out.append(r"\}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _wrap_macro_words(macro: str, text: str) -> str:
+    """Apply a styling macro word-by-word so ``fvextra`` can break long lines safely."""
+    parts = re.split(r"(\s+)", text)
+    rendered: list[str] = []
+    for part in parts:
+        if not part:
+            continue
+        if part.isspace():
+            rendered.append(part)
+        else:
+            rendered.append(rf"\{macro}{{{_escape_fvextra_token(part)}}}")
+    return "".join(rendered)
+
+
+def _highlight_python_line(line: str) -> str:
+    """Highlight one Python line in traditional monochrome print style."""
+    token_re = re.compile(
+        r"""
+        (?P<comment>\#[^\n]*)
+        |(?P<string>(?:[rRbBfFuU]{0,2})(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'))
+        |(?P<decorator>@[A-Za-z_][A-Za-z0-9_.]*)
+        |(?P<ident>[A-Za-z_][A-Za-z0-9_]*)
+        |(?P<number>\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b)
+        """,
+        re.VERBOSE,
+    )
+    out: list[str] = []
+    pos = 0
+    for m in token_re.finditer(line):
+        if m.start() > pos:
+            out.append(_escape_fvextra_token(line[pos : m.start()]))
+        kind = m.lastgroup
+        val = m.group(0)
+        if kind == "comment":
+            out.append(_wrap_macro_words("codecm", val))
+        elif kind == "string":
+            out.append(_wrap_macro_words("codestr", val))
+        elif kind == "decorator":
+            out.append(rf"\codedec{{{_escape_fvextra_token(val)}}}")
+        elif kind == "ident":
+            if val in _PYTHON_KEYWORDS:
+                out.append(rf"\codekw{{{_escape_fvextra_token(val)}}}")
+            else:
+                out.append(_escape_fvextra_token(val))
+        elif kind == "number":
+            out.append(rf"\codenum{{{_escape_fvextra_token(val)}}}")
+        pos = m.end()
+    if pos < len(line):
+        out.append(_escape_fvextra_token(line[pos:]))
+    return "".join(out)
+
+
+def _highlight_bash_line(line: str) -> str:
+    """Highlight one Bash line in traditional monochrome print style."""
+    token_re = re.compile(
+        r"""
+        (?P<comment>\#[^\n]*)
+        |(?P<string>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')
+        |(?P<flag>--?[A-Za-z0-9_-]+)
+        |(?P<ident>[A-Za-z_][A-Za-z0-9_-]*)
+        |(?P<number>\b\d+(?:\.\d+)?\b)
+        """,
+        re.VERBOSE,
+    )
+    out: list[str] = []
+    pos = 0
+    for m in token_re.finditer(line):
+        if m.start() > pos:
+            out.append(_escape_fvextra_token(line[pos : m.start()]))
+        kind = m.lastgroup
+        val = m.group(0)
+        if kind == "comment":
+            out.append(_wrap_macro_words("codecm", val))
+        elif kind == "string":
+            out.append(_wrap_macro_words("codestr", val))
+        elif kind == "flag":
+            out.append(rf"\codestr{{{_escape_fvextra_token(val)}}}")
+        elif kind == "ident" and val in _BASH_KEYWORDS:
+            out.append(rf"\codekw{{{_escape_fvextra_token(val)}}}")
+        elif kind == "number":
+            out.append(rf"\codenum{{{_escape_fvextra_token(val)}}}")
+        else:
+            out.append(_escape_fvextra_token(val))
+        pos = m.end()
+    if pos < len(line):
+        out.append(_escape_fvextra_token(line[pos:]))
+    return "".join(out)
+
+
+def _highlight_bibtex_line(line: str) -> str:
+    """Highlight one BibTeX line in traditional monochrome print style."""
+    m_entry = re.match(r"^(@[a-zA-Z]+)\{([^,]+),(.*)$", line)
+    if m_entry:
+        return (
+            rf"\codekw{{{_escape_fvextra_token(m_entry.group(1))}}}\{{"
+            rf"\codedec{{{_escape_fvextra_token(m_entry.group(2))}}},"
+            f"{_escape_fvextra_token(m_entry.group(3))}"
+        )
+    m_field = re.match(r"^(\s*)([a-zA-Z]+)(\s*=\s*)(.*)$", line)
+    if m_field:
+        return (
+            f"{m_field.group(1)}"
+            rf"\codekw{{{_escape_fvextra_token(m_field.group(2))}}}"
+            f"{_escape_fvextra_token(m_field.group(3))}"
+            f"{_escape_fvextra_token(m_field.group(4))}"
+        )
+    return _escape_fvextra_token(line)
+
+
+def _highlight_text_line(line: str) -> str:
+    """Highlight benchmark/log output headers & comments in monochrome print style."""
+    stripped = line.lstrip()
+    if stripped.startswith(("#", "===")):
+        return _wrap_macro_words("codecm", line)
+    return _escape_fvextra_token(line)
+
+
+def highlight_code_latex(body: str, lang: str) -> str:
+    """Convert code block body into monochrome-highlighted ``fvextra`` Verbatim content."""
+    cleaned = sanitize_code_text(body)
+    clean_lang = re.sub(r"^\{|\}$", "", lang.strip()).lower()
+    lines = cleaned.splitlines()
+    out_lines: list[str] = []
+    for ln in lines:
+        if clean_lang == "python":
+            out_lines.append(_highlight_python_line(ln))
+        elif clean_lang in {"bash", "sh", "shell"}:
+            out_lines.append(_highlight_bash_line(ln))
+        elif clean_lang == "bibtex":
+            out_lines.append(_highlight_bibtex_line(ln))
+        else:
+            out_lines.append(_highlight_text_line(ln))
+    return "\n".join(out_lines)
+
+
+def to_pdf_bookmark_plain(raw_heading: str) -> str:
+    """Produce a clean, human-readable Unicode string safe for ``hyperref`` PDF bookmarks."""
+    text = raw_heading.strip()
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    text = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"\1", text)
+    text = re.sub(
+        r"（第\s*@sec-ch(\d+)-exercises\s*节）",
+        lambda m: f"（见第 {int(m.group(1))} 章习题）",
+        text,
+    )
+    text = re.sub(r"\$([^$]+)\$", lambda m: m.group(1), text)
+    replacements = {
+        r"\leftrightarrow": "↔",
+        r"\rightarrow": "→",
+        r"\times": "×",
+        r"\sqrt": "√",
+        r"\alpha": "α",
+        r"\beta": "β",
+        "^2": "²",
+        "^3": "³",
+        r"\\": "",
+        "{": "",
+        "}": "",
+        "$": "",
+        "^": "",
+    }
+    for src, dst in replacements.items():
+        text = text.replace(src, dst)
+    text = re.sub(r"\\[a-zA-Z]+", "", text)
+    # Escape only TeX specials that break \texorpdfstring arguments, keeping Unicode intact
+    for src, dst in (("#", r"\#"), ("%", r"\%"), ("&", r"\&"), ("_", r"\_")):
+        text = text.replace(src, dst)
+    return re.sub(r"\s+", " ", text).strip()
 
 
 class LatexConverter:
@@ -331,7 +593,7 @@ class LatexConverter:
         )
         text = text.replace("<br/>", hold(r"\\ "))
 
-        # 3. Inline code spans (handles optional double backticks)
+        # 3. Inline code spans
         text = re.sub(
             r"`([^`\n]+)`",
             lambda m: hold(rf"\texttt{{{escape_inline_code(m.group(1))}}}"),
@@ -353,7 +615,8 @@ class LatexConverter:
         def hold_link(match: re.Match[str]) -> str:
             label = match.group(1)
             url = match.group(2).replace("#", r"\#").replace("%", r"\%").replace("&", r"\&")
-            rendered_label = self.convert_inline(label) if "`" not in label else label
+            emph_label = self._apply_emphasis(label, local_stash)
+            rendered_label = self._render_plain_segment(emph_label, local_stash)
             if rendered_label == url or url.endswith(label):
                 return hold(rf"\url{{{url}}}")
             return hold(rf"\href{{{url}}}{{{rendered_label}}}")
@@ -396,9 +659,17 @@ class LatexConverter:
             text,
         )
 
-        # 8. Bold + Italic, Bold, Italic
-        # Note: parse inside carefully after escaping plain text?
-        # Hold bold/italic recursively so math/code inside **...** remains intact.
+        # 8. Bold and Italic
+        text = self._apply_emphasis(text, local_stash)
+
+        return self._render_plain_segment(text, local_stash)
+
+    def _apply_emphasis(self, text: str, local_stash: list[str]) -> str:
+        def hold(val: str) -> str:
+            tok = f"\x00INL{len(local_stash)}\x00"
+            local_stash.append(val)
+            return tok
+
         def hold_bold(match: re.Match[str]) -> str:
             inner = self._render_plain_segment(match.group(1), local_stash)
             return hold(rf"\textbf{{{inner}}}")
@@ -408,10 +679,7 @@ class LatexConverter:
             return hold(rf"\emph{{{inner}}}")
 
         text = re.sub(r"\*\*(.+?)\*\*", hold_bold, text)
-        text = re.sub(r"(?<!\*)\*([^\n*]+?)\*(?!\*)", hold_italic, text)
-
-        out = self._render_plain_segment(text, local_stash)
-        return out
+        return re.sub(r"(?<!\*)\*([^\n*]+?)\*(?!\*)", hold_italic, text)
 
     def _render_plain_segment(self, text: str, local_stash: list[str]) -> str:
         parts = re.split(r"(\x00INL\d+\x00)", text)
@@ -423,6 +691,50 @@ class LatexConverter:
             else:
                 rebuilt.append(escape_latex_plain(part))
         return "".join(rebuilt)
+
+    @staticmethod
+    def _estimate_math_plain(expr: str) -> str:
+        s = re.sub(r"\\(?:mathrm|mathbf|text|operatorname|mathcal|mathbb)\{([^}]*)\}", r"\1", expr)
+        s = re.sub(r"\\(?:to|rightarrow|leftarrow|leftrightarrow|implies)\b", "->", s)
+        s = re.sub(r"\\(?:approx|le|ge|neq|equiv|cdot|times|wedge|vee)\b", "x", s)
+        s = re.sub(r"\\(?:lceil|rceil|lfloor|rfloor|big|Big|bigl|bigr|left|right)\b", "|", s)
+        s = re.sub(r"\\[,;!]", "", s)
+        s = re.sub(r"\\[a-zA-Z]+", "X", s)
+        return re.sub(r"[{}_^]", "", s)
+
+    @classmethod
+    def _visible_display_width(cls, cell: str) -> float:
+        visible = re.sub(r"\$([^$]*)\$", lambda m: cls._estimate_math_plain(m.group(1)), cell)
+        visible = re.sub(r"[`*]", "", visible)
+        visible = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", visible)
+        score = 0.0
+        for ch in visible:
+            score += 1.8 if ord(ch) > 127 else 1.0
+        return min(score, 58.0)
+
+    @classmethod
+    def _min_unbreakable_fraction(cls, cell: str) -> float:
+        """Estimate min column fraction so unbreakable math/ASCII tokens do not overflow."""
+        max_pt = 0.0
+        for m in re.finditer(r"\$([^$]+)\$", cell):
+            math_plain = cls._estimate_math_plain(m.group(1))
+            for seg in re.split(r"(?:->|,\s+)", math_plain):
+                seg_s = seg.strip()
+                if seg_s:
+                    w_pt = sum(9.5 if ord(c) > 127 else 5.8 for c in seg_s)
+                    max_pt = max(max_pt, w_pt)
+        plain = re.sub(r"\$[^$]+\$", " ", cell)
+        plain = re.sub(
+            r"`([^`\n]+)`", lambda m: " ".join(re.split(r"[./\-:=,()_]+", m.group(1))), plain
+        )
+        plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", plain)
+        plain = plain.replace("*", "")
+        for tok in re.split(r"[\s/()（）【】、，。：；]+", plain):
+            if tok and all(ord(c) < 128 for c in tok):
+                max_pt = max(max_pt, len(tok) * 5.8)
+        if max_pt <= 0.0:
+            return 0.09
+        return min(0.36, max(0.09, (max_pt + 12.0) / 462.0))
 
     def _render_table(self, table_lines: list[str], caption: str, label: str | None) -> str:
         def split_row(row: str) -> list[str]:
@@ -438,31 +750,49 @@ class LatexConverter:
         body_rows = [split_row(r) for r in table_lines[2:]]
         ncols = len(headers)
 
-        # Compute balanced proportional column widths (sum ~= 0.94\linewidth)
-        max_lens = [max(len(h), 4) for h in headers]
+        max_lens = [max(self._visible_display_width(h), 6.0) for h in headers]
+        min_fracs = [self._min_unbreakable_fraction(h) for h in headers]
         for row in body_rows:
             for i in range(min(len(row), ncols)):
-                # Measure clean visible characters without TeX/URL bloat
-                visible = re.sub(r"\$[^$]*\$", "XXXX", row[i])
-                visible = re.sub(r"[`*]", "", visible)
-                max_lens[i] = max(max_lens[i], min(len(visible), 42))
+                max_lens[i] = max(max_lens[i], self._visible_display_width(row[i]))
+                min_fracs[i] = max(min_fracs[i], self._min_unbreakable_fraction(row[i]))
 
-        total_weight = sum(max(w**0.72, 2.0) for w in max_lens)
-        avail = max(0.88, 0.95 - 0.015 * ncols)
+        weights = [max(w**0.72, 2.5) for w in max_lens]
+        total_weight = sum(weights)
+        # Subtract 2\tabcolsep explicitly so exact table width fits 0.98\linewidth
+        avail = 0.98
+        raw_widths = [max(min_fracs[i], avail * (w / total_weight)) for i, w in enumerate(weights)]
+        excess = sum(raw_widths) - avail
+        if excess > 1e-6:
+            reducible = [max(0.0, raw_widths[i] - min_fracs[i]) for i in range(ncols)]
+            total_reducible = sum(reducible)
+            if total_reducible >= excess and total_reducible > 1e-6:
+                widths = [
+                    raw_widths[i] - excess * (reducible[i] / total_reducible) for i in range(ncols)
+                ]
+            else:
+                scale = avail / sum(raw_widths)
+                widths = [w * scale for w in raw_widths]
+        else:
+            widths = raw_widths
+
         col_specs: list[str] = []
         for i, raw_align in enumerate(align_cells[:ncols]):
-            weight = max(max_lens[i] ** 0.72, 2.0) / total_weight
-            width = max(0.08, avail * weight)
+            width = widths[i]
+            dim_expr = rf"\dimexpr {width:.4f}\linewidth - 2\tabcolsep\relax"
             if raw_align.startswith(":") and raw_align.endswith(":"):
-                col_specs.append(rf">{{\centering\arraybackslash}}p{{{width:.3f}\linewidth}}")
+                col_specs.append(rf">{{\centering\arraybackslash\hspace{{0pt}}}}p{{{dim_expr}}}")
             elif raw_align.endswith(":"):
-                col_specs.append(rf">{{\raggedleft\arraybackslash}}p{{{width:.3f}\linewidth}}")
+                col_specs.append(rf">{{\raggedleft\arraybackslash\hspace{{0pt}}}}p{{{dim_expr}}}")
             else:
-                col_specs.append(rf">{{\raggedright\arraybackslash}}p{{{width:.3f}\linewidth}}")
+                col_specs.append(rf">{{\raggedright\arraybackslash\hspace{{0pt}}}}p{{{dim_expr}}}")
         while len(col_specs) < ncols:
-            col_specs.append(rf">{{\raggedright\arraybackslash}}p{{{avail / ncols:.3f}\linewidth}}")
+            dim_expr = rf"\dimexpr {avail / ncols:.4f}\linewidth - 2\tabcolsep\relax"
+            col_specs.append(rf">{{\raggedright\arraybackslash\hspace{{0pt}}}}p{{{dim_expr}}}")
 
         lines_out = [
+            "{",
+            r"\setlength{\tabcolsep}{4pt}",
             r"\begin{longtable}{" + "".join(col_specs) + "}",
         ]
         if caption:
@@ -485,6 +815,7 @@ class LatexConverter:
             row_tex = " & ".join(self.convert_inline(cell) for cell in padded)
             lines_out.append(row_tex + r" \\")
         lines_out.append(r"\end{longtable}")
+        lines_out.append("}")
         return "\n".join(lines_out)
 
     def _render_mermaid(self, code: str) -> str:
@@ -510,7 +841,6 @@ class LatexConverter:
                     r"\end{figure}"
                 )
 
-        # Fallback structured diagram card (preserves figure numbering and @fig crossrefs)
         body_lines = [
             ln for ln in code.splitlines() if not ln.strip().startswith("%%|") and ln.strip()
         ]
@@ -520,12 +850,12 @@ class LatexConverter:
         return (
             r"\begin{figure}[htbp]"
             "\n"
-            r"\begin{tcolorbox}[colback=boxbg,colframe=bordergray,boxrule=0.6pt,arc=3pt,"
+            r"\begin{tcolorbox}[colback=papertint,colframe=rulegray,boxrule=0.5pt,arc=1.5pt,"
             r"left=8pt,right=8pt,top=6pt,bottom=6pt]"
             "\n"
-            r"{\small\textbf{架构流程图文本描述（在线版可查看交互矢量图）：}}"
+            r"{\small\textbf{架构流程图文本描述：}}"
             "\n"
-            r"\begin{Verbatim}[fontsize=\scriptsize,breaklines=true,breakanywhere=true]"
+            r"\begin{Verbatim}[fontsize=\footnotesize,breaklines=true,breakanywhere=true]"
             "\n" + cleaned_code + "\n"
             r"\end{Verbatim}"
             "\n"
@@ -541,23 +871,24 @@ class LatexConverter:
         self._placeholders = []
         text = qmd_text.replace("\r\n", "\n")
 
-        # Strip optional YAML frontmatter
         if text.startswith("---\n"):
             text = re.sub(r"^---\n.*?\n---\n+", "", text, count=1, flags=re.S)
 
-        # 1. Extract Mermaid & Code fences
+        # 1. Extract Code fences (with monochrome print syntax highlighting)
         def repl_fence(match: re.Match[str]) -> str:
             lang = match.group(1).strip()
             body = match.group(2).rstrip("\n")
             if lang in {"mermaid", "{mermaid}"}:
                 return self._stash(self._render_mermaid(body))
-            clean_body = sanitize_code_text(body)
+            highlighted = highlight_code_latex(body, lang)
             box = (
-                r"\begin{tcolorbox}[breakable,colback=boxbg,colframe=bordergray,boxrule=0.5pt,arc=2pt,"
-                r"left=6pt,right=6pt,top=4pt,bottom=4pt]"
+                r"\begin{tcolorbox}[breakable,colback=codebg,colframe=rulegray,"
+                r"boxrule=0.5pt,leftrule=0.5pt,arc=1.5pt,"
+                r"left=7pt,right=7pt,top=5pt,bottom=5pt,pad at break=3pt]"
                 "\n"
-                r"\begin{Verbatim}[fontsize=\footnotesize,breaklines=true,breakanywhere=true]"
-                "\n" + clean_body + "\n"
+                r"\begin{Verbatim}[commandchars=\\\{\},fontsize=\footnotesize,"
+                r"breaklines=true,breakanywhere=true]"
+                "\n" + highlighted + "\n"
                 r"\end{Verbatim}"
                 "\n"
                 r"\end{tcolorbox}"
@@ -610,11 +941,11 @@ class LatexConverter:
             text,
         )
 
-        # 4. Line-by-line structural conversion (headings, callouts, lists, tables, hr, quotes)
+        # 4. Line-by-line structural conversion
         lines = text.splitlines()
         out: list[str] = []
         i = 0
-        list_stack: list[str] = []  # "itemize" or "enumerate"
+        list_stack: list[str] = []
 
         def close_lists(target_depth: int = 0) -> None:
             while len(list_stack) > target_depth:
@@ -625,16 +956,25 @@ class LatexConverter:
             line = lines[i]
             stripped = line.strip()
 
-            # Blank line
             if not stripped:
                 out.append("")
                 i += 1
                 continue
 
-            # Horizontal rule
+            # Horizontal rules: omit right before headings; use subtle centered break elsewhere
             if stripped in {"---", "***", "___"}:
                 close_lists(0)
-                out.append(r"\par\vspace{0.4em}\noindent\rule{\linewidth}{0.4pt}\vspace{0.4em}")
+                k = i + 1
+                while k < len(lines) and not lines[k].strip():
+                    k += 1
+                if k < len(lines) and re.match(r"^#{1,4}\s+", lines[k].strip()):
+                    i += 1
+                    continue
+                out.append(
+                    r"\par\vspace{0.45em}\noindent\hspace*{\fill}"
+                    r"{\color{rulegray}\rule{0.24\linewidth}{0.4pt}}"
+                    r"\hspace*{\fill}\par\vspace{0.45em}"
+                )
                 i += 1
                 continue
 
@@ -648,14 +988,28 @@ class LatexConverter:
                 attrs = callout_m.group(2)
                 title_m = re.search(r'title="([^"]*)"', attrs)
                 raw_title = title_m.group(1) if title_m else kind.title()
+                raw_title = _INTERACTIVE_TITLE_SUFFIX_RE.sub("", raw_title).strip()
                 title_tex = self.convert_inline(raw_title)
-                out.append(rf"\begin{{callout{kind}}}{{{title_tex}}}")
+
+                # Measure callout body to keep short/medium callouts unbreakable
+                body_lines_cnt = 0
+                body_chars_cnt = 0
+                scan = i + 1
+                while scan < len(lines):
+                    sc_s = lines[scan].strip()
+                    if sc_s == ":::" or sc_s.startswith(":::END_"):
+                        break
+                    if sc_s:
+                        body_lines_cnt += 1
+                        body_chars_cnt += len(sc_s)
+                    scan += 1
+                opt = "[breakable]" if (body_lines_cnt > 12 or body_chars_cnt > 650) else ""
+                out.append(rf"\begin{{callout{kind}}}{opt}{{{title_tex}}}")
                 i += 1
                 continue
 
             if stripped == ":::":
                 close_lists(0)
-                # Close the innermost active callout environment
                 if self._callout_stack:
                     kind = self._callout_stack.pop()
                     out.append(rf"\end{{callout{kind}}}")
@@ -674,24 +1028,30 @@ class LatexConverter:
                     raw_heading[: attr_m.start()].strip() if attr_m else raw_heading.strip()
                 )
                 title_tex = self.convert_inline(clean_title)
+                bookmark_plain = to_pdf_bookmark_plain(clean_title)
+                heading_arg = (
+                    rf"\texorpdfstring{{{title_tex}}}{{{bookmark_plain}}}"
+                    if title_tex != bookmark_plain
+                    else title_tex
+                )
                 lbl_m = re.search(r"#(sec-[a-zA-Z0-9_-]+)", attrs)
-                is_unnumbered = ".unnumbered" in attrs or (level == 1 and unnumbered_chapter)
+                is_unnumbered = ".unnumbered" in attrs or unnumbered_chapter
 
                 if level == 1:
                     if is_unnumbered:
-                        out.append(rf"\chapter*{{{title_tex}}}")
-                        out.append(rf"\addcontentsline{{toc}}{{chapter}}{{{title_tex}}}")
-                        out.append(rf"\markboth{{{title_tex}}}{{{title_tex}}}")
+                        out.append(rf"\chapter*{{{heading_arg}}}")
+                        out.append(rf"\addcontentsline{{toc}}{{chapter}}{{{heading_arg}}}")
+                        out.append(rf"\markboth{{{bookmark_plain}}}{{{bookmark_plain}}}")
                     else:
-                        out.append(rf"\chapter{{{title_tex}}}")
+                        out.append(rf"\chapter{{{heading_arg}}}")
                 elif level == 2:
-                    cmd = r"\section*" if ".unnumbered" in attrs else r"\section"
-                    out.append(rf"{cmd}{{{title_tex}}}")
+                    cmd = r"\section*" if is_unnumbered else r"\section"
+                    out.append(rf"{cmd}{{{heading_arg}}}")
                 elif level == 3:
-                    cmd = r"\subsection*" if ".unnumbered" in attrs else r"\subsection"
-                    out.append(rf"{cmd}{{{title_tex}}}")
+                    cmd = r"\subsection*" if is_unnumbered else r"\subsection"
+                    out.append(rf"{cmd}{{{heading_arg}}}")
                 else:
-                    out.append(rf"\subsubsection*{{{title_tex}}}")
+                    out.append(rf"\subsubsection*{{{heading_arg}}}")
 
                 if lbl_m:
                     out.append(rf"\label{{{lbl_m.group(1)}}}")
@@ -710,7 +1070,6 @@ class LatexConverter:
                 while j < len(lines) and lines[j].strip().startswith("|"):
                     tbl_lines.append(lines[j])
                     j += 1
-                # Optional Quarto caption `: Caption {#tbl-...}` after blank lines
                 caption = ""
                 tbl_label: str | None = None
                 k = j
@@ -746,13 +1105,11 @@ class LatexConverter:
                 i += 1
                 continue
 
-            # Indented continuation line inside a list
             if list_stack and line.startswith("  ") and stripped:
                 out.append(self.convert_inline(stripped))
                 i += 1
                 continue
 
-            # Regular paragraph / block
             close_lists(0)
             if stripped.startswith("> "):
                 out.append(rf"\begin{{quote}}{self.convert_inline(stripped[2:])}\end{{quote}}")
@@ -765,9 +1122,7 @@ class LatexConverter:
 
     def convert_with_callout_stack(self, qmd_text: str, *, unnumbered_chapter: bool = False) -> str:
         """Convert while tracking callout types cleanly via an explicit stack."""
-        self._callout_stack: list[str] = []
-        # Patch: intercept callouts cleanly in convert_document by pushing kind onto stack
-        # Re-implemented with stack update during callout open:
+        self._callout_stack = []
         text_lines = qmd_text.splitlines()
         cleaned_lines: list[str] = []
         stack: list[str] = []
@@ -791,9 +1146,59 @@ class LatexConverter:
         return result
 
 
+def build_font_and_geometry_preamble(mode: str) -> str:
+    """Return geometry (placed before fancyhdr) and clean modern font definitions."""
+    if mode not in {"digital", "print"}:
+        raise ValueError(f"Unsupported PDF layout mode: {mode!r}")
+
+    if mode == "print":
+        geom_opts = (
+            "a4paper,twoside,top=25mm,bottom=25mm,inner=27mm,outer=20mm,"
+            "headheight=24pt,headsep=14pt,footskip=24pt"
+        )
+    else:
+        geom_opts = (
+            "a4paper,top=25mm,bottom=25mm,left=23mm,right=23mm,"
+            "headheight=24pt,headsep=14pt,footskip=24pt"
+        )
+
+    return rf"""
+\usepackage{{geometry}}
+\geometry{{{geom_opts}}}
+
+% 字体配置：优先使用 TeX Live / 系统完整字重字体，杜绝 SimSun / FangSong / lmroman 警告
+\IfFontExistsTF{{TeX Gyre Termes}}{{%
+  \setmainfont{{TeX Gyre Termes}}%
+}}{{}}
+\IfFontExistsTF{{TeX Gyre Heros}}{{%
+  \setsansfont{{TeX Gyre Heros}}%
+}}{{}}
+\IfFontExistsTF{{Consolas}}{{%
+  \setmonofont[Scale=0.88]{{Consolas}}%
+}}{{%
+  \IfFontExistsTF{{DejaVu Sans Mono}}{{%
+    \setmonofont[Scale=0.86]{{DejaVu Sans Mono}}%
+  }}{{%
+    \IfFontExistsTF{{TeX Gyre Cursor}}{{%
+      \setmonofont[Scale=0.90]{{TeX Gyre Cursor}}%
+    }}{{}}%
+  }}%
+}}
+\IfFontExistsTF{{Noto Serif CJK SC}}{{%
+  \setCJKmainfont{{Noto Serif CJK SC}}[BoldFont={{* Bold}},%
+    ItalicFont={{FandolKai-Regular.otf}},BoldItalicFont={{* Bold}}]%
+  \setCJKsansfont{{Noto Sans CJK SC}}[BoldFont={{* Bold}}]%
+}}{{%
+  \IfFontExistsTF{{FandolSong-Regular.otf}}{{%
+    \setCJKmainfont{{FandolSong-Regular.otf}}[BoldFont=FandolSong-Bold.otf,%
+      ItalicFont=FandolKai-Regular.otf,BoldItalicFont=FandolHei-Bold.otf]%
+    \setCJKsansfont{{FandolHei-Regular.otf}}[BoldFont=FandolHei-Bold.otf]%
+  }}{{}}%
+}}
+"""
+
+
 BOOK_TEX_PREAMBLE = r"""
-\usepackage{geometry}
-\geometry{a4paper,top=24mm,bottom=24mm,left=22mm,right=22mm}
 \usepackage{longtable}
 \usepackage{graphicx}
 \usepackage{fancyvrb}
@@ -801,59 +1206,142 @@ BOOK_TEX_PREAMBLE = r"""
 \usepackage{enumitem}
 \usepackage{caption}
 \usepackage[numbers,sort&compress]{natbib}
+\usepackage{xurl}
 \usepackage{hyperref}
 
 \hypersetup{
   colorlinks=true,
-  linkcolor=techblue,
-  citecolor=techblue,
-  urlcolor=techblue,
+  linkcolor=inkblack,
+  citecolor=inkdark,
+  urlcolor=inkdark,
   pdftitle={大模型推理系统：从第一性原理到大规模工程实践},
   pdfauthor={Peiyao Duan}
 }
 
+\pdfstringdefDisableCommands{%
+  \def\texttt#1{#1}%
+  \def\textbf#1{#1}%
+  \def\emph#1{#1}%
+  \def\evidencetag#1{[#1]}%
+  \def\ensuremath#1{#1}%
+  \def\textsuperscript#1{^#1}%
+  \def\textsubscript#1{_#1}%
+  \def\textcircled#1{#1}%
+  \def\hspace#1{}%
+}
+
 \setlist[itemize]{leftmargin=1.8em,itemsep=2pt,topsep=4pt}
 \setlist[enumerate]{leftmargin=2.0em,itemsep=2pt,topsep=4pt}
-\captionsetup{font=small,labelfont=bf}
+\setlength{\LTcapwidth}{\linewidth}
+\captionsetup{font=small,labelfont=bf,justification=raggedright,singlelinecheck=true}
 
-\definecolor{tipgreen}{HTML}{1E6B52}
-\definecolor{tipgreenbg}{HTML}{F0F8F5}
-\definecolor{warnorange}{HTML}{9A4D00}
-\definecolor{warnorangebg}{HTML}{FFF8F0}
-\definecolor{impcrimson}{HTML}{8B1E3F}
-\definecolor{impcrimsonbg}{HTML}{FDF2F5}
+% 代码高亮宏（传统黑白印刷阶梯：关键字加粗、注释斜体浅灰、字符串与数字深灰）
+\newcommand{\codekw}[1]{\textbf{\textcolor{inkblack}{#1}}}
+\newcommand{\codecm}[1]{\textit{\textcolor{inkmuted}{#1}}}
+\newcommand{\codestr}[1]{\textcolor{inkdark}{#1}}
+\newcommand{\codenum}[1]{\textcolor{inkdark}{#1}}
+\newcommand{\codedec}[1]{\textbf{\textcolor{inkdark}{#1}}}
 
-\newtcolorbox{calloutnote}[1]{%
-  breakable,enhanced,
-  colback=techbluelight,colframe=techblue,
-  fonttitle=\bfseries\small,title={#1},
-  boxrule=0.6pt,leftrule=3pt,arc=2pt,top=6pt,bottom=6pt,left=8pt,right=8pt
+% 教学卡片盒：统一采用四边细框线与单色灰阶顶栏，禁用左侧粗色条
+\newtcolorbox{calloutnote}[2][]{%
+  enhanced,parbox=false,
+  colback=white,colframe=rulegray,colbacktitle=headertint,coltitle=inkblack,
+  fonttitle=\bfseries\small,title={#2},
+  boxrule=0.5pt,leftrule=0.5pt,titlerule=0.4pt,arc=1.5pt,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,pad at break=3pt,
+  before upper={\clubpenalty=10000\widowpenalty=10000\setlength{\parskip}{0.35em}},
+  #1
 }
-\newtcolorbox{callouttip}[1]{%
-  breakable,enhanced,
-  colback=tipgreenbg,colframe=tipgreen,
-  fonttitle=\bfseries\small,title={#1},
-  boxrule=0.6pt,leftrule=3pt,arc=2pt,top=6pt,bottom=6pt,left=8pt,right=8pt
+\newtcolorbox{callouttip}[2][]{%
+  enhanced,parbox=false,
+  colback=papertint,colframe=rulegray,colbacktitle=headertint,coltitle=inkblack,
+  fonttitle=\bfseries\small,title={#2},
+  boxrule=0.5pt,leftrule=0.5pt,titlerule=0.4pt,arc=1.5pt,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,pad at break=3pt,
+  before upper={\clubpenalty=10000\widowpenalty=10000\setlength{\parskip}{0.35em}},
+  #1
 }
-\newtcolorbox{calloutwarning}[1]{%
-  breakable,enhanced,
-  colback=warnorangebg,colframe=warnorange,
-  fonttitle=\bfseries\small,title={#1},
-  boxrule=0.6pt,leftrule=3pt,arc=2pt,top=6pt,bottom=6pt,left=8pt,right=8pt
+\newtcolorbox{calloutwarning}[2][]{%
+  enhanced,parbox=false,
+  colback=white,colframe=ruledark,colbacktitle=headertint,coltitle=inkblack,
+  fonttitle=\bfseries\small,title={#2},
+  boxrule=0.6pt,leftrule=0.6pt,titlerule=0.45pt,arc=1.5pt,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,pad at break=3pt,
+  before upper={\clubpenalty=10000\widowpenalty=10000\setlength{\parskip}{0.35em}},
+  #1
 }
-\newtcolorbox{calloutimportant}[1]{%
-  breakable,enhanced,
-  colback=impcrimsonbg,colframe=impcrimson,
-  fonttitle=\bfseries\small,title={#1},
-  boxrule=0.6pt,leftrule=3pt,arc=2pt,top=6pt,bottom=6pt,left=8pt,right=8pt
+\newtcolorbox{calloutimportant}[2][]{%
+  enhanced,parbox=false,
+  colback=papertint,colframe=inkblack,colbacktitle=headertint,coltitle=inkblack,
+  fonttitle=\bfseries\small,title={#2},
+  boxrule=0.7pt,leftrule=0.7pt,titlerule=0.5pt,arc=1.5pt,
+  top=6pt,bottom=6pt,left=8pt,right=8pt,pad at break=3pt,
+  before upper={\clubpenalty=10000\widowpenalty=10000\setlength{\parskip}{0.35em}},
+  #1
 }
 
 \newcommand{\evidencetag}[1]{%
-  \tcbox[on line,colback=techbluelight,colframe=techblue,boxrule=0.5pt,arc=2pt,
-         left=3pt,right=3pt,top=1pt,bottom=1pt]{\scriptsize\bfseries\color{techblue}#1}%
+  \tcbox[on line,colback=papertint,colframe=ruledark,boxrule=0.4pt,arc=1.5pt,
+         left=2.5pt,right=2.5pt,top=0.8pt,bottom=0.8pt]{\scriptsize\bfseries\color{inkblack}#1}%
 }
 \xeCJKsetup{CJKmath=true}
 """
+
+
+def _build_title_page(manifest: BookManifest, mode: str) -> str:
+    """Build a traditional monochrome textbook cover and optional print verso page."""
+    formatted_date = format_chinese_date(manifest.date)
+    cover = [
+        r"\begin{titlepage}",
+        r"\thispagestyle{empty}",
+        r"\noindent{\color{inkblack}\rule{\linewidth}{1.2pt}}\\[2pt]",
+        r"\noindent{\color{rulegray}\rule{\linewidth}{0.4pt}}",
+        r"\vspace{2.6cm}",
+        r"\begin{flushleft}",
+        r"{\small\scshape\color{inkmuted} OPEN-SOURCE MONOGRAPH SERIES · 第一版\par}",
+        r"\vspace{0.9cm}",
+        rf"{{\fontsize{{26}}{{34}}\selectfont\bfseries\color{{inkblack}} "
+        rf"{escape_latex_plain(html.unescape(manifest.title))}\par}}",
+        r"\vspace{0.65cm}",
+        rf"{{\Large\color{{inkdark}} {escape_latex_plain(manifest.subtitle)}\par}}"
+        if manifest.subtitle
+        else "",
+        r"\vspace{0.9cm}",
+        r"{\color{ruledark}\rule{4.5cm}{0.8pt}}",
+        r"\vspace{1.6cm}",
+        rf"{{\large\bfseries\color{{inkblack}} "
+        rf"{escape_latex_plain(manifest.author)} \quad 著\par}}",
+        r"\vspace{0.35cm}",
+        rf"{{\normalsize\color{{inkmuted}} {escape_latex_plain(formatted_date)}\par}}",
+        r"\end{flushleft}",
+        r"\vfill",
+        r"\noindent{\color{rulegray}\rule{\linewidth}{0.4pt}}\\[6pt]",
+        r"{\small\color{inkmuted} 本书文字、原创矢量配图与习题采用 \textbf{CC BY-NC-SA 4.0} "
+        r"国际许可协议发布（仅限个人学习与非商业学术教学用途）。\\[4pt]",
+        r"在线电子书：\url{https://dpy22.github.io/ai-infra-book/} \quad "
+        r"公开仓库：\url{https://github.com/dpy22/ai-infra-book}\par}",
+        r"\end{titlepage}",
+    ]
+    if mode == "print":
+        cover.extend(
+            [
+                r"\newpage",
+                r"\thispagestyle{empty}",
+                r"\vspace*{\fill}",
+                r"\begin{flushleft}",
+                r"{\small\color{inkmuted}",
+                rf"\textbf{{{escape_latex_plain(html.unescape(manifest.title))}}}\\[4pt]",
+                rf"作者：{escape_latex_plain(manifest.author)}\\[2pt]",
+                rf"版本日期：{escape_latex_plain(formatted_date)}（传统双面装订印刷版）\\[6pt]",
+                r"许可协议：Creative Commons Attribution-NonCommercial-ShareAlike 4.0 "
+                r"International (CC BY-NC-SA 4.0)\\[2pt]",
+                r"项目主页：\url{https://github.com/dpy22/ai-infra-book}",
+                r"}",
+                r"\end{flushleft}",
+                r"\clearpage",
+            ]
+        )
+    return "\n".join(line for line in cover if line)
 
 
 def build_latex_source(
@@ -862,31 +1350,26 @@ def build_latex_source(
     manifest: BookManifest,
     *,
     mermaid_pdf_dir: Path | None = None,
+    mode: str = "digital",
 ) -> Path:
     """Assemble ``main.tex`` inside ``work_dir`` alongside preamble and bibliography."""
+    if mode not in {"digital", "print"}:
+        raise ValueError(f"Unsupported PDF layout mode: {mode!r}")
+
     book_dir = repo_root / "book"
     user_preamble = (book_dir / "latex" / "preamble.tex").read_text(encoding="utf-8")
     shutil.copy2(book_dir / manifest.bibliography, work_dir / manifest.bibliography)
 
+    side_opt = "twoside,openright" if mode == "print" else "oneside,openany"
     converter = LatexConverter(mermaid_pdf_dir=mermaid_pdf_dir)
+
     tex_parts: list[str] = [
-        r"\documentclass[a4paper,10.5pt,UTF8]{ctexbook}",
+        rf"\documentclass[a4paper,12pt,UTF8,{side_opt},fontset=fandol]{{ctexbook}}",
+        build_font_and_geometry_preamble(mode),
         user_preamble,
         BOOK_TEX_PREAMBLE,
         r"\begin{document}",
-        r"\begin{titlepage}",
-        r"\centering",
-        r"\vspace*{3.5cm}",
-        rf"{{\Huge\bfseries\color{{techblue}} {html.unescape(manifest.title)}\par}}",
-        r"\vspace{0.8cm}",
-        rf"{{\Large {manifest.subtitle}\par}}" if manifest.subtitle else "",
-        r"\vspace{2.0cm}",
-        rf"{{\large {manifest.author}\par}}",
-        rf"{{\normalsize {manifest.date} 年\par}}",
-        r"\vfill",
-        r"{\small\color{gray} 本书采用 CC BY-NC-SA 4.0 国际许可协议发布（仅限非商业用途）\\[4pt]",
-        r"在线版本与教学脚本：\url{https://dpy22.github.io/ai-infra-book/}\par}",
-        r"\end{titlepage}",
+        _build_title_page(manifest, mode),
         r"\frontmatter",
         r"\tableofcontents",
         r"\listoffigures",
@@ -899,12 +1382,21 @@ def build_latex_source(
 
     tex_parts.append(r"\mainmatter")
     for part in manifest.parts:
-        tex_parts.append(rf"\part{{{escape_latex_plain(part.title)}}}")
+        clean_part_title = strip_part_prefix(part.title)
+        part_tex = escape_latex_plain(clean_part_title)
+        part_plain = to_pdf_bookmark_plain(clean_part_title)
+        part_arg = (
+            rf"\texorpdfstring{{{part_tex}}}{{{part_plain}}}"
+            if part_tex != part_plain
+            else part_tex
+        )
+        tex_parts.append(rf"\part{{{part_arg}}}")
         for ch_rel in part.chapters:
             ch_text = (book_dir / ch_rel).read_text(encoding="utf-8")
             tex_parts.append(converter.convert_with_callout_stack(ch_text))
 
     tex_parts.append(r"\appendix")
+    tex_parts.append(r"\ctexset{chapter={name={附录,},number={\Alph{chapter}}}}")
     for app_rel in manifest.appendices:
         app_text = (book_dir / app_rel).read_text(encoding="utf-8")
         tex_parts.append(converter.convert_with_callout_stack(app_text))
@@ -983,6 +1475,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Final output PDF path (default: <repo-root>/dist/ai-infra-book.pdf).",
     )
     parser.add_argument(
+        "--mode",
+        choices=("digital", "print"),
+        default="digital",
+        help=(
+            "PDF layout mode: 'digital' (single-sided A4, default) or 'print' (two-sided binding)."
+        ),
+    )
+    parser.add_argument(
         "--mermaid-dir",
         type=Path,
         default=None,
@@ -1048,13 +1548,19 @@ def main(argv: list[str] | None = None) -> int:
         for existing_pdf in args.mermaid_dir.glob("*.pdf"):
             shutil.copy2(existing_pdf, mermaid_pdf_dir / existing_pdf.name)
 
-    build_latex_source(repo_root, work_dir, manifest, mermaid_pdf_dir=mermaid_pdf_dir)
+    build_latex_source(
+        repo_root,
+        work_dir,
+        manifest,
+        mermaid_pdf_dir=mermaid_pdf_dir,
+        mode=args.mode,
+    )
     compiled_pdf = compile_xelatex(work_dir, tex_bin_dir)
 
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(compiled_pdf, output_pdf)
     size_mb = output_pdf.stat().st_size / (1024 * 1024)
-    print(f"Built textbook PDF: {output_pdf} ({size_mb:.2f} MiB)")
+    print(f"Built textbook PDF ({args.mode} mode): {output_pdf} ({size_mb:.2f} MiB)")
     return 0
 
 

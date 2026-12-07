@@ -111,22 +111,7 @@ $$ {#eq-ch18-rope-conflict}
 
 DeepSeek 给出的解法干净利落得如同外科手术——**解耦 RoPE（Decoupled RoPE）**：既然位置旋转和低秩吸收水火不容，那就把 Query 与 Key 明确拆成互不干扰的两条正交分支（完整双分支解码数据流见 @fig-ch18-mla-absorption）。第一条是**无位置编码的内容分支（No-RoPE, NoPE）**，每个头占 $d_{\mathrm{nope}} = 128$ 维，完全不施加 RoPE，因此毫无障碍地套用 @eq-ch18-absorb-k 静态吸收进 $512$ 维的共享压缩矩阵 $C_{\mathrm{KV}}$；第二条是**独立缓存的共享位置分支（RoPE）**，每层仅额外分配一个极窄的 $d_R = 64$ 维投影 $W_{\mathrm{KR}} \in \mathbb{R}^{d_{\mathrm{model}} \times 64}$，直接从隐状态算出**全部 $128$ 个头共享**的位置键，提前做好位置 $m$ 的旋转 $k_m^R = \mathrm{RoPE}(h_m W_{\mathrm{KR}}, m) \in \mathbb{R}^{1 \times 64}$ 并持久化存入缓存；每个查询头也对应算出自己的 $64$ 维位置查询 $q_{t, \mathrm{rope}}^{(h)} = \mathrm{RoPE}(h_t W_{\mathrm{QR}}^{(h)}, t)$。
 
-```{mermaid}
-%%| label: fig-ch18-mla-absorption
-%%| fig-cap: "DeepSeek MLA 矩阵吸收与解耦 RoPE（512 维低秩内容 + 64 维共享位置）双分支解码数据流"
-flowchart LR
-    HT["历史词元隐状态 h_m"] --> DKV["共享降维 W_DKV<br/>→ 压缩缓存 c_m^KV (512 维)"]
-    HT --> WKR["共享位置键 W_KR + RoPE(m)<br/>→ 位置缓存 k_m^R (64 维)"]
-    Q["当前 Decode 词元 h_t"] --> QN["内容分支 q_nope (128 维/头)<br/>矩阵吸收 W_UK^T → q_tilde (512 维/头)"]
-    Q --> QR["位置分支 q_rope + RoPE(t)<br/>(64 维/头)"]
-    DKV -->|"直接内积 (零解压)"| SCORE["总注意力打分<br/>(q_tilde · c_m^KV + q_rope · k_m^R) / sqrt(192)"]
-    QN --> SCORE
-    WKR --> SCORE
-    QR --> SCORE
-    SCORE -->|"Softmax 权重 a_h"| AGG["压缩空间加权求和<br/>u_h = a_h C_KV (单行 512 维)"]
-    DKV --> AGG
-    AGG --> UV["单行升维与融合<br/>u_h (W_UV W_O)"]
-```
+![DeepSeek MLA 矩阵吸收与解耦 RoPE（512 维低秩内容 + 64 维共享位置）双分支解码数据流](../assets/figures/ch18-mla-absorption.svg){#fig-ch18-mla-absorption}
 
 最终，两个分支在拼接空间上的注意力打分自然裂解为两项内积之和：
 

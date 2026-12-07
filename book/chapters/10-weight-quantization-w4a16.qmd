@@ -150,35 +150,7 @@ $$ {#eq-ch10-awq-equiv}
 
 AWQ 最具工程美感的神来之笔正在于此：**在现代 Transformer 结构中，线性投影层（如 QKV 投影或 FFN 升维层）的输入前面，几乎总是紧贴着一个归一化层（LayerNorm 或 RMSNorm）或前置线性层！** 归一化层末尾本身就自带一组逐通道可学习缩放参数 $\boldsymbol{\gamma}$。因此，AWQ 可以在离线量化导出模型权重的阶段，直接把 $\mathbf{S}^{-1}$ **静态吸收融合（Static Absorption / Fusion）** 进前置 RMSNorm 的缩放权重里：$\tilde{\boldsymbol{\gamma}} = \boldsymbol{\gamma} \odot \mathbf{s}^{-1}$！等到模型真正上线推理时，GPU 内核连一次多余的除法指令都不必执行——**运行时额外开销严格等于零！** 整个等价缩放与静态融合的张量流如 @fig-ch10-awq-fusion 所示。
 
-```{mermaid}
-%%| label: fig-ch10-awq-fusion
-%%| fig-cap: "AWQ 激活感知等价缩放与前置 RMSNorm 权重静态融合的数据流对比"
-flowchart TB
-    subgraph BASE["离线变换前：原始计算图（关键通道权重被截断放大）"]
-        direction LR
-        B1["输入隐状态 h"] --> B2["RMSNorm<br/>乘以权重 γ"]
-        B2 -->|"大激活 X_j = 50"| B3["线性层 INT4 量化 W<br/>小权重 W_j 截断误差被放大 50×"]
-        B3 --> B4["输出 Y（误差 0.7214）"]
-    end
-
-    subgraph EQUIV["数学等价插入对角缩放矩阵 S（精确恒等）"]
-        direction LR
-        E1["输入隐状态 h"] --> E2["RMSNorm (γ)"]
-        E2 --> E3["激活缩放 S⁻¹<br/>X̃ = X / s"]
-        E3 --> E4["权重量化 S·W<br/>W̃ = s · W 获更高 INT4 分辨率"]
-        E4 --> E5["输出 Y（误差锐降至 0.1040）"]
-    end
-
-    subgraph FUSED["离线静态融合后：线上推理零运行时开销"]
-        direction LR
-        F1["输入隐状态 h"] --> F2["融合后 RMSNorm<br/>新权重 γ̃ = γ / s（离线算毕）"]
-        F2 -->|"直接产出平滑 X̃"| F3["W4A16 量化线性层<br/>直接存 Q(s · W)"]
-        F3 --> F4["输出 Y（零额外算子，精度提升 6.93×）"]
-    end
-
-    BASE -.->|"等价变换 (X S⁻¹)(S W)"| EQUIV
-    EQUIV -.->|"静态吸收 S⁻¹ 进 γ"| FUSED
-```
+![AWQ 激活感知等价缩放与前置 RMSNorm 权重静态融合的数据流对比](../assets/figures/ch10-awq-fusion.svg){#fig-ch10-awq-fusion}
 
 至于每个通道的最优缩放系数 $s_j$ 该如何确定，AWQ 并未像 GPTQ 那样直接修改权重去拟合校准集，而是只用极小的校准集统计每条通道的平均激活幅值 $s_{X, j} = \operatorname{mean}(|X_j|)$，并构造带单标量超参数 $\alpha \in [0, 1]$ 的搜索空间 $s_j = s_{X,j}^\alpha$（在极简理论近似下常取 $\alpha = 0.5$ 即 $s_j = \sqrt{|X_j|}$），通过一维极速网格搜索最小化量化输出重构误差。因为只优化通道尺度而不改写权重分布本身，AWQ 不仅校准极快，而且在跨领域、多模态与指令微调模型上的泛化鲁棒性尤为出色。
 

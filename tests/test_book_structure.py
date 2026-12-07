@@ -801,12 +801,16 @@ def test_repository_book_is_valid() -> None:
         assert stats.consecutive_list_block_count == 0
 
     # Verify every local image referenced by finished chapters exists on disk
+    # and no Mermaid fences remain in the repository manuscript
     import re
 
     img_ref_re = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
     for chapter in finished_chapters:
         chapter_path = book_dir / chapter
         raw = chapter_path.read_text(encoding="utf-8")
+        assert "```{mermaid}" not in raw and "```mermaid" not in raw, (
+            f"Unexpected Mermaid fence remaining in {chapter}"
+        )
         for rel_target in img_ref_re.findall(raw):
             if rel_target.startswith(("http://", "https://")):
                 continue

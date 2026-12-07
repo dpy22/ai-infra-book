@@ -18,32 +18,7 @@
 
 对照真实 vLLM（@kwon2023vllm）与 Sarathi-Serve（@agrawal2024sarathi）的单卡控制面，`Mini-vLLM` 将整个推理服务清晰地切分为自顶向下的四个独立层次，各层之间的依赖关系如 @fig-ch13-architecture 所示。
 
-```{mermaid}
-%%| label: fig-ch13-architecture
-%%| fig-cap: "Mini-vLLM 单卡推理引擎四层模块依赖与核心状态边界"
-flowchart TB
-    subgraph L1["1. 顶层引擎控制循环（MiniLLMEngine）"]
-        ENG["add_request() / step() / run_to_completion()<br/>维护 SequenceGroup 生命周期、驱动迭代与回收已完工请求"]
-    end
-
-    subgraph L2["2. 迭代级调度器（ContinuousScheduler）"]
-        SCH["waiting 队列 + running 列表<br/>Chunked Prefill Token Budget 控制｜早退出｜动态插队｜显存抢占"]
-    end
-
-    subgraph L3["3. 分页显存虚拟化层（BlockManager）"]
-        BM["PhysicalBlock 固定块池 + LRU free_blocks 双向队列<br/>逻辑-物理 BlockTable｜ref_count｜Copy-on-Write｜链式哈希前缀缓存"]
-    end
-
-    subgraph L4["4. 打包执行与采样层（ModelRunner + ToyCausalAttentionModel）"]
-        MR["消费 ScheduledBatch（input_ids / positions / cu_seqlens_q / slot_mapping）<br/>按物理页读写 K/V｜精确分页因果注意力｜Greedy / Temperature 采样"]
-    end
-
-    ENG -->|"每步请求排程计划"| SCH
-    ENG -->|"派发打包批次并取回 Logits"| MR
-    ENG -->|"完工注册满块与释放块表"| BM
-    SCH -->|"查询前缀命中、申请槽位与抢占释放"| BM
-    MR -->|"按 slot_mapping 写入与 block_table 读取 KV"| BM
-```
+![Mini-vLLM 单卡推理引擎四层模块依赖与核心状态边界](../assets/figures/ch13-architecture.svg){#fig-ch13-architecture}
 
 请留意 @fig-ch13-architecture 中一条极为清爽的架构铁律：**`ContinuousScheduler` 与 `ModelRunner` 之间完全解耦，两者唯一的契约是一份不可变的轻量数据结构 `ScheduledBatch`**！调度器只操心“这一轮谁上场、分几个词元预算、写进哪几个物理槽位、显存不够时该请谁暂时退场”，它压根不知道底层模型有几层、用什么注意力算子；执行器 `ModelRunner` 则完全不管排队优先级与抢占策略，只负责忠实消费 `ScheduledBatch` 里的扁平一维词元数组、把算出的 K/V 写进指定物理页、沿页表算出注意力并吐出最新一步的 logits。正是这种彻底的控制面与数据面分离，使得真实生产引擎可以把底层的 `ModelRunner` 替换成 CUDA Graph、FlashAttention、W4A16 Marlin 或分布式多卡 Worker，而上层的调度器与块管理器代码几乎纹丝不动！
 
@@ -98,19 +73,7 @@ class Sequence:
 
 整条单步迭代的数据流与状态流转如 @fig-ch13-step-dataflow 所示。
 
-```{mermaid}
-%%| label: fig-ch13-step-dataflow
-%%| fig-cap: "Mini-vLLM 单步迭代（Engine.step）的数据流、混合批次打包与显存抢占闭环"
-flowchart LR
-    A["1. Phase 1 调度 running<br/>优先保障 Decode 与续跑切片"] --> B{"空闲物理块<br/>够用吗？"}
-    B -->|"不足且 running > 1"| P["抢占队尾最晚入队序列<br/>free 物理块 + 重置 computed=0<br/>压回 waiting 队头"]
-    P --> B
-    B -->|"充足"| C["2. Phase 2 准入 waiting<br/>未触发抢占且预算/槽位有余<br/>先查前缀缓存再分配新块"]
-    C --> D["3. 构造扁平 ScheduledBatch<br/>input_ids / positions<br/>cu_seqlens_q / slot_mapping"]
-    D --> E["4. ModelRunner 执行<br/>按 slot_mapping 写物理 KV 页<br/>按 block_table 算分页因果注意力"]
-    E --> F["5. 推进状态与采样<br/>register_full_blocks 注册前缀<br/>computed == total 时采样新词"]
-    F --> G["6. 早退出回收<br/>命中 EOS 或 max_tokens 即移除<br/>物理块退回 LRU free 池"]
-```
+![Mini-vLLM 单步迭代（Engine.step）的数据流、混合批次打包与显存抢占闭环](../assets/figures/ch13-step-dataflow.svg){#fig-ch13-step-dataflow}
 
 请细看 @fig-ch13-step-dataflow 左侧的**显存抢占防死锁闭环**，这是调度器里最容易埋雷的地方：在 Phase 1 扫描正在运行的 `running` 列表时，每当某条活跃序列跨过块边界需要申请新物理块，而 `free_blocks` 已经见底，调度器就会循环调用 `_preempt_last_running()`，把队尾（最晚入队、已投入算力最少）的运行序列请出局，立刻回收它的全部物理块，将其状态置为 `PREEMPTED` 并推回 `waiting` 队列的**最前端**（确保它一旦有空位便优先恢复，避免饥饿）。同时，只要本轮发生过抢占，Phase 2 就暂停准入任何新请求，防止刚腾出来的内存瞬间又被新请求抢光引起抖动；而如果 `running` 里已经只剩唯一一条序列却依然装不下整个块池，调度器会果断抛出 `MemoryError` 拒绝死循环卡死。
 

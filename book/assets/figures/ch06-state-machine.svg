@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="340" viewBox="0 0 820 340" role="img" aria-label="连续批处理引擎中请求的四态生命周期状态机" shape-rendering="geometricPrecision">
+  <title>连续批处理引擎中请求的四态生命周期状态机</title>
+  <defs>
+    <style>
+      .title { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 16px; font-weight: 700; fill: #181c24; letter-spacing: -0.012em; }
+      .subtitle { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; fill: #525e70; }
+      .axis-label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 12px; font-weight: 600; fill: #252c38; }
+      .tick { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #4a5568; font-variant-numeric: tabular-nums; }
+      .label { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; fill: #181c24; }
+      .label-bold { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 11.5px; font-weight: 700; fill: #181c24; }
+      .label-muted { font-family: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif; font-size: 10.5px; fill: #525e70; }
+      .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', 'DejaVu Sans Mono', Consolas, monospace; font-size: 11px; fill: #181c24; font-variant-numeric: tabular-nums; }
+    </style>
+    <linearGradient id="ed-canvas-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#faf9f5"/>
+    </linearGradient>
+    <linearGradient id="ed-header-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f6f1"/>
+      <stop offset="100%" stop-color="#f2f0e8"/>
+    </linearGradient>
+    <linearGradient id="ed-top-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#17345c"/>
+      <stop offset="68%" stop-color="#234e85"/>
+      <stop offset="100%" stop-color="#c2552d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2c5f9e"/>
+      <stop offset="100%" stop-color="#1e4475"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#204373"/>
+      <stop offset="100%" stop-color="#132b4d"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#a2c2e4"/>
+      <stop offset="100%" stop-color="#7fa5cf"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#258274"/>
+      <stop offset="100%" stop-color="#185e54"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-sage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b7d63"/>
+      <stop offset="100%" stop-color="#1d5b47"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#d46338"/>
+      <stop offset="100%" stop-color="#ad4722"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c94735"/>
+      <stop offset="100%" stop-color="#a13122"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c98522"/>
+      <stop offset="100%" stop-color="#9e6312"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#6b599e"/>
+      <stop offset="100%" stop-color="#4d3e78"/>
+    </linearGradient>
+    <linearGradient id="ed-bar-slate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c5869"/>
+      <stop offset="100%" stop-color="#323b48"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf1fa"/>
+      <stop offset="100%" stop-color="#d4e2f3"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f2f7fc"/>
+      <stop offset="100%" stop-color="#e0edf5"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eaf6f0"/>
+      <stop offset="100%" stop-color="#d2e9df"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-crimson" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fcf0ec"/>
+      <stop offset="100%" stop-color="#f3dcd6"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf6e6"/>
+      <stop offset="100%" stop-color="#f4e6c8"/>
+    </linearGradient>
+    <linearGradient id="ed-tint-plum" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7f4fc"/>
+      <stop offset="100%" stop-color="#e8e2f5"/>
+    </linearGradient>
+    <linearGradient id="ed-area-cobalt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#234e85" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#234e85" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6f63" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#1d6f63" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-terracotta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2552d" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#c2552d" stop-opacity="0.01"/>
+    </linearGradient>
+    <linearGradient id="ed-area-ochre" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b57418" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#b57418" stop-opacity="0.01"/>
+    </linearGradient>
+    <filter id="ed-card-shadow" x="-8%" y="-12%" width="116%" height="132%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#181c24" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#3d4756"/>
+    </marker>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#234e85"/>
+    </marker>
+    <marker id="arr-warm" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#b83b2a"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5"
+      markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.5 5 L 0 9 L 2.2 5 Z" fill="#1d6f63"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="818" height="338" rx="10" fill="url(#ed-canvas-grad)" stroke="#d8d4ca" stroke-width="1.2"/>
+  <path d="M 1.6,10 Q 1.6,1.6 10,1.6 L 810,1.6 Q 818.4,1.6 818.4,10 L 818.4,65 L 1.6,65 Z" fill="url(#ed-header-grad)"/>
+  <path d="M 10,2.2 L 810,2.2" fill="none" stroke="url(#ed-top-accent)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M 1.6,65 L 818.4,65" fill="none" stroke="#e3dfd6" stroke-width="1"/>
+  <path d="M 16,19 L 16,54" fill="none" stroke="#c2552d" stroke-width="3" stroke-linecap="round"/>
+  <text x="30" y="33" class="title">连续批处理引擎中请求的四态生命周期状态机</text>
+  <text x="30" y="53" class="subtitle">迭代级调度在每步前向间隙完成早退出、显存抢占与动态插队准入</text>
+  <circle cx="52" cy="176" r="10" fill="#181c24"/>
+  <circle cx="766" cy="176" r="12" fill="none" stroke="#181c24" stroke-width="2"/>
+  <circle cx="766" cy="176" r="7" fill="#181c24"/>
+  <rect x="130.0" y="142.0" width="136.0" height="68.0" rx="6.0" fill="#ffffff" stroke="#3d4756" stroke-width="1.4"/>
+  <text x="198.0" y="165.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">WAITING</text>
+  <text x="198.0" y="179.9" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">等待队列</text>
+  <text x="198.0" y="194.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">已分词待准入</text>
+  <rect x="366.0" y="142.0" width="152.0" height="68.0" rx="6.0" fill="url(#ed-tint-cobalt)" stroke="#234e85" stroke-width="1.6"/>
+  <text x="442.0" y="165.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">RUNNING</text>
+  <text x="442.0" y="179.9" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">正在活跃迭代</text>
+  <text x="442.0" y="194.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">占用 KV 块与槽位</text>
+  <rect x="366.0" y="248.0" width="152.0" height="64.0" rx="6.0" fill="url(#ed-tint-crimson)" stroke="#b83b2a" stroke-width="1.4" stroke-dasharray="5,3"/>
+  <text x="442.0" y="269.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">PREEMPTED</text>
+  <text x="442.0" y="283.9" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">被抢占暂停</text>
+  <text x="442.0" y="298.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">等待显存释放恢复</text>
+  <rect x="594.0" y="142.0" width="128.0" height="68.0" rx="6.0" fill="url(#ed-tint-teal)" stroke="#1d6f63" stroke-width="1.4"/>
+  <text x="658.0" y="165.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="11.5" font-weight="700" fill="#181c24">FINISHED</text>
+  <text x="658.0" y="179.9" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">生成结束</text>
+  <text x="658.0" y="194.4" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="10.0" fill="#525e70">等待回收资源</text>
+  <path d="M 62.0,176.0 L 130.0,176.0" fill="none" stroke="#3d4756" stroke-width="1.5" marker-end="url(#arr)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="66.2" y="143.8" width="59.5" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#d8d4ca" stroke-width="0.8"/>
+  <text x="96.0" y="155.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#3d4756">新请求分词</text>
+  <path d="M 266.0,176.0 L 366.0,176.0" fill="none" stroke="#234e85" stroke-width="1.5" marker-end="url(#arr-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="276.8" y="143.8" width="78.5" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#8fb2d9" stroke-width="0.8"/>
+  <text x="316.0" y="155.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#234e85">槽位与显存充裕</text>
+  <path d="M 412.0,142.0 L 412.0,102.0 L 472.0,102.0 L 472.0,142.0" fill="none" stroke="#234e85" stroke-width="1.5" marker-end="url(#arr-blue)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="379.0" y="83.8" width="126.0" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#8fb2d9" stroke-width="0.8"/>
+  <text x="442.0" y="95.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#234e85">迭代一步，未命中终止条件</text>
+  <path d="M 482.0,210.0 L 482.0,248.0" fill="none" stroke="#b83b2a" stroke-width="1.5" marker-end="url(#arr-warm)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="496.0" y="220.8" width="164.0" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#e3a79d" stroke-width="0.8"/>
+  <text x="578.0" y="232.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#b83b2a">活跃序列增长耗尽显存，按策略抢占</text>
+  <path d="M 402.0,248.0 L 402.0,210.0" fill="none" stroke="#1d6f63" stroke-width="1.5" marker-end="url(#arr-teal)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="208.9" y="220.8" width="170.3" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#a8d9d0" stroke-width="0.8"/>
+  <text x="294.0" y="232.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#1d6f63">显存释放后唤醒（Swap-in 或重算）</text>
+  <path d="M 518.0,176.0 L 594.0,176.0" fill="none" stroke="#1d6f63" stroke-width="1.5" marker-end="url(#arr-teal)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="508.8" y="141.8" width="94.5" height="16.5" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#a8d9d0" stroke-width="0.8"/>
+  <text x="556.0" y="153.2" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.5" font-weight="600" fill="#1d6f63">EOS / 上限 / 取消</text>
+  <path d="M 722.0,176.0 L 754.0,176.0" fill="none" stroke="#3d4756" stroke-width="1.5" marker-end="url(#arr)" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="718.5" y="140.0" width="39.0" height="16.0" rx="4" fill="#ffffff" fill-opacity="0.96" stroke="#d8d4ca" stroke-width="0.8"/>
+  <text x="738.0" y="151.1" text-anchor="middle" font-family="'Inter', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'DejaVu Sans', sans-serif" font-size="9.0" font-weight="600" fill="#3d4756">释放块</text>
+</svg>

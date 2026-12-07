@@ -40,23 +40,7 @@
 
 既然混部架构在物理本质上强迫两种相反的负载互相妥协，最彻底的工程破局便是将集群在物理节点级别拆分为职能纯粹的两座池子——**Prefill-Decode 物理解耦（PD Disaggregation）**，其与传统混部架构的拓扑对照如 @fig-ch16-pd-topology 所示。
 
-```{mermaid}
-%%| label: fig-ch16-pd-topology
-%%| fig-cap: "传统混部架构（Colocation）与现代 PD 物理解耦架构（DistServe / Mooncake）的集群拓扑对比"
-flowchart TB
-    subgraph Coloc["传统混部架构（Colocation）"]
-        direction LR
-        REQ1["长/短混合请求流"] --> MIX["统一 GPU 实例池<br/>Prefill 与 Decode 争抢算力与带宽<br/>(共享同一 TP 并行度与硬件型号)"]
-    end
-    subgraph Disagg["现代 PD 物理解耦架构（DistServe / Mooncake）"]
-        direction LR
-        REQ2["用户请求入口"] --> ROUTER["全局调度与前缀感知路由"]
-        ROUTER -->|"新请求 / 未命中后缀"| PPOOL["Prefill 节点池 (P Pool)<br/>高算力 GPU + 低 TP/高 DP<br/>全速算完首字后立即释放显存"]
-        PPOOL -.->|"GPUDirect RDMA 逐层异步迁移 KV"| DPOOL["Decode 节点池 (D Pool)<br/>高带宽大显存 GPU + 高并发批处理<br/>零抢占、ITL P99 极度平稳"]
-        PPOOL <-->|"冷热分层暂存与跨机前缀共享"| KVPOOL["全局池化 KV 缓存池 (Mooncake)<br/>聚合集群富余 CPU DRAM / NVMe SSD"]
-        KVPOOL -.->|"前缀命中直通拉取"| DPOOL
-    end
-```
+![传统混部架构（Colocation）与现代 PD 物理解耦架构（DistServe / Mooncake）的集群拓扑对比](../assets/figures/ch16-pd-topology.svg){#fig-ch16-pd-topology}
 
 在解耦架构下，**Prefill 池（P 节点）**专门部署算力密度最高的 GPU，收到新请求后全速独占张量核心执行一次完整的前向 Prefill，产出第 $1$ 个输出词元及全部历史 KV Cache，随即通过高速网络将 KV 状态异步迁移至 D 节点，自身立即清空显存迎接下一条新请求；**Decode 池（D 节点）**则专门承接迁移而来的 KV 状态，利用连续批处理聚拢成百上千路同质解码请求平稳吐字。由于物理上彻底隔绝了任何突发长 Prefill 的算力抢占，D 节点的单步迭代时间高度可预测，ITL P99 曲线稳如直线。
 

@@ -97,10 +97,10 @@ def test_area_under_curve_path_edge_cases() -> None:
     assert 'fill="url(#ed-area-teal)"' in path
 
 
-def test_all_29_book_svg_figures_use_editorial_design_system() -> None:
+def test_all_47_book_svg_figures_use_editorial_design_system() -> None:
     fig_dir = _REPO_ROOT / "book" / "assets" / "figures"
     svg_files = sorted(fig_dir.glob("*.svg"))
-    assert len(svg_files) == 29
+    assert len(svg_files) == 47
 
     unharmonized_primaries = ("#1d4ed8", "#dc2626", "#d97706")
     raw_ascii_math_re = re.compile(r"\b(lambda|eta|alpha_call)\b")
@@ -148,10 +148,10 @@ def test_all_29_book_svg_figures_use_editorial_design_system() -> None:
         if 'fill="url(#ed-bar-' in body or 'fill="url(#ed-tint-' in body:
             gradient_fig_count += 1
 
-    # Verify broad editorial depth across the entire figure suite
+    # Verify broad editorial depth across the entire 47-figure suite
     assert shadow_fig_count >= 15
     assert area_fig_count == 8
-    assert gradient_fig_count >= 18
+    assert gradient_fig_count >= 25
 
 
 def test_license_author_citation_mermaid_and_scaffolding_consistency() -> None:
@@ -183,15 +183,17 @@ def test_license_author_citation_mermaid_and_scaffolding_consistency() -> None:
     assert "publisher = {GitHub Pages (Online Open Textbook)}" in readme_text
 
     scss_text = (_REPO_ROOT / "book" / "styles" / "book.scss").read_text(encoding="utf-8")
-    assert "$mermaid-node-bg-color:" in scss_text
-    assert '.mermaid .node rect:not([style*="fill"])' in scss_text
-    assert ".mermaid .nodeLabel" in scss_text
-    assert "color: #181c24 !important;" in scss_text
+    assert "$mermaid-node-bg-color:" not in scss_text
+    assert ".mermaid" not in scss_text
+    assert 'img[src$=".svg"]' in scss_text
 
-    # Every chapter has core intuition & pitfall; Ch01..Ch23 all have self-check pause boxes
+    # Every chapter has core intuition & pitfall; Ch01..Ch23 all have self-check pause boxes;
+    # zero Mermaid fences remain (all replaced by unified static editorial SVGs).
     chapters_dir = _REPO_ROOT / "book" / "chapters"
     for idx, ch_path in enumerate(sorted(chapters_dir.glob("*.qmd")), start=1):
         ch_text = ch_path.read_text(encoding="utf-8")
+        assert "```{mermaid}" not in ch_text, f"{ch_path.name} still contains Mermaid block"
+        assert "```mermaid" not in ch_text, f"{ch_path.name} still contains raw Mermaid block"
         assert "核心直觉" in ch_text, f"{ch_path.name} missing 核心直觉"
         assert "常见误区" in ch_text, f"{ch_path.name} missing 常见误区"
         if idx <= 23:

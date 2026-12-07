@@ -207,35 +207,7 @@ $$ {#eq-ch02-swiglu}
 
 为了让每一处矩阵维度都了然于胸，我们将现代大语言模型普遍采用的 **Pre-Norm 残差结构（Residual Connection + RMSNorm）** 串联起来，绘出单个解码器层的完整张量形状流，如 @fig-ch02-layer-flow 所示。注意图中记号 $S$ 的一语双关：在 Prefill 阶段，$S$ 是整段输入 Prompt 的长度（如 $1{,}024$）；到了 Decode 阶段，每次送入的新词元只有 $1$ 个，此时输入张量退化为 $S = 1$，而注意力读取的历史键与值长度则延伸为已缓存的总上下文长度 $S_{\mathrm{ctx}}$。
 
-```{mermaid}
-%%| label: fig-ch02-layer-flow
-%%| fig-cap: "单个现代 Decoder-only Transformer 层的完整张量形状流（Prefill 时 S=Prompt 长度；Decode 时 S=1 且历史上下文长度为 S_ctx）"
-flowchart TB
-    IN["层输入 X<br/>[S, d]"] --> RN1["RMSNorm"]
-    IN -.->|"残差捷径 +"| ADD1
-
-    RN1 --> QPROJ["Q 投影 W_Q + RoPE<br/>[S, H_Q, d_h]"]
-    RN1 --> KPROJ["K 投影 W_K + RoPE<br/>[S, H_KV, d_h]"]
-    RN1 --> VPROJ["V 投影 W_V<br/>[S, H_KV, d_h]"]
-
-    KPROJ --> KVC["追加并读取 KV Cache<br/>历史 K, V: [S_ctx, H_KV, d_h]"]
-    VPROJ --> KVC
-
-    QPROJ --> ATTN["因果 GQA 自注意力<br/>分数 [H_Q, S, S_ctx] → 输出 [S, d]"]
-    KVC --> ATTN
-    ATTN --> OPROJ["输出投影 W_O<br/>[S, d]"]
-    OPROJ --> ADD1["残差相加 X₁<br/>[S, d]"]
-
-    ADD1 --> RN2["RMSNorm"]
-    ADD1 -.->|"残差捷径 +"| ADD2
-
-    RN2 --> GATE["Gate 投影 W_gate + SiLU<br/>[S, d_ffn]"]
-    RN2 --> UP["Up 投影 W_up<br/>[S, d_ffn]"]
-    GATE --> MUL["逐元素乘 ⊙<br/>[S, d_ffn]"]
-    UP --> MUL
-    MUL --> DOWN["Down 投影 W_down<br/>[S, d]"]
-    DOWN --> ADD2["层输出 X₂ → 送往下一层<br/>[S, d]"]
-```
+![单个现代 Decoder-only Transformer 层的完整张量形状流（Prefill 时 S=Prompt 长度；Decode 时 S=1 且历史上下文长度为 S_ctx）](../assets/figures/ch02-layer-flow.svg){#fig-ch02-layer-flow}
 
 请顺着 @fig-ch02-layer-flow 走两遍：残差捷径（虚线箭头）像两条贯穿全层的高速主干道，让注意力层与 MLP 层只需计算对主干特征的“增量修正”；而 RMSNorm 则在每次进入重型矩阵运算之前，仅按均方根重新缩放向量幅值（相比传统 LayerNorm 省去了减均值步骤，减少了一轮片上归约开销），确保深达 80 层的信号既不爆炸也不衰减。
 

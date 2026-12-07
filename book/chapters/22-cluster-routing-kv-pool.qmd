@@ -49,7 +49,12 @@ $$ {#eq-ch22-rr-general}
 第三块基石则是**缓存-负载联合代价函数（Cache-Load Joint Cost Function）**。网关直接把“命中缓存省下的计算时间”与“当前节点排队等待时间”折算到同一把物理尺子——**预期首字完成时间（Expected TTFT）**上，挑选总代价最小的副本 $r^*$：
 
 $$
-r^* = \arg\min_{r \in \{1, \dots, N\}} \Big[ \underbrace{Q_r}_{\text{预计排队耗时}} + \underbrace{\frac{(1 - \rho_r) \cdot S_{\mathrm{in}}}{R_{\mathrm{prefill}}}}_{\text{未命中后缀重算耗时}} + \underbrace{\gamma \cdot \max\big(0,\; Q_r - Q_{\mathrm{bound}}\big)}_{\text{超界过载惩罚项}} \Big]
+\begin{aligned}
+r^* = \arg\min_{r \in \{1, \dots, N\}} \Big[\,
+&\underbrace{Q_r}_{\text{预计排队耗时}}
++ \underbrace{\frac{(1 - \rho_r) \cdot S_{\mathrm{in}}}{R_{\mathrm{prefill}}}}_{\text{未命中后缀重算耗时}} \\
+&+ \underbrace{\gamma \cdot \max\big(0,\; Q_r - Q_{\mathrm{bound}}\big)}_{\text{超界过载惩罚项}} \,\Big]
+\end{aligned}
 $$ {#eq-ch22-joint-cost}
 
 请细细品味 @eq-ch22-joint-cost 的优雅之处：它没有使用任何拍脑袋的魔法权重，而是把每一项都统一到了毫秒（$\mathrm{ms}$）量纲！假如命中缓存能省下 $102\,\mathrm{ms}$ 的重计算时间，而主节点当前只排队 $25\,\mathrm{ms}$，联合代价函数就会果断选择主节点（净赚 $77\,\mathrm{ms}$）；可一旦主节点拥堵超过 $Q_{\mathrm{bound}}$ 导致排队时间逼近甚至超过重算收益，路由器就会毫不犹豫地把请求切往空闲备节点，实现缓存命中率与尾延迟的双重帕累托最优！
@@ -70,25 +75,7 @@ $$ {#eq-ch22-joint-cost}
 
 以 **Mooncake**（@qin2025mooncake）与 **LMCache**（@yao2025cacheblend）为代表的现代分布式推理存储体系，将传统计算机体系结构中最经典的**多级存储金字塔**搬进了 KV Cache 管理，构建起横跨整个集群的 **HBM $\leftrightarrow$ 宿主机/远端 DRAM $\leftrightarrow$ 本地 NVMe SSD 三级全局 KV 缓存池**，并与前端智能网关连成一体，如 @fig-ch22-gateway-tiered-arch 所示。
 
-```{mermaid}
-%%| label: fig-ch22-gateway-tiered-arch
-%%| fig-cap: "大规模集群 KV-Aware 智能网关与 HBM / DRAM / NVMe 三级全局 KV 缓存池协同架构"
-flowchart TB
-    Client["海量多租户 / 多轮 Agent 流量"] --> GW["KV-Aware 智能网关<br/>(前缀哈希树索引 + 有界负载联合代价路由)"]
-
-    subgraph Tier1 ["L1 极速层：本地 GPU HBM3 (~3.35 TB/s, 百 GiB 级)"]
-        P1["推理节点 1 (P/D)"]
-        P2["推理节点 2 (P/D)"]
-        PN["推理节点 N (P/D)"]
-    end
-
-    GW -->|"路由至高命中+低排队节点"| P1
-    GW -->|"热点溢出至次选备节点"| P2
-    GW -->|"按 PD 弹性控制器<br/>动态重配角色"| PN
-
-    Tier1 <-->|"PCIe 5.0 DMA (~50 GB/s)<br/>逐层异步换出 / 预取"| Tier2["L2 容量层：宿主机 DRAM + 远端集群 RDMA 内存池<br/>(Mooncake / LMCache 分布式内存对象存储, 数十 TiB 级)"]
-    Tier2 <-->|"NVMe 异步落盘 / 冷加载 (~7 GB/s)"| Tier3["L3 持久层：本地 NVMe SSD / 高速并行文件系统<br/>(数十至数百 TiB 级超长会话与 RAG 文档冷缓存)"]
-```
+![大规模集群 KV-Aware 智能网关与 HBM / DRAM / NVMe 三级全局 KV 缓存池协同架构](../assets/figures/ch22-gateway-tiered-arch.svg){#fig-ch22-gateway-tiered-arch}
 
 在三级存储池的设计中，决定某一级缓存“究竟值不值得去读”的唯一物理判据，是**从该级存储恢复整段 KV Cache 的传输耗时 $T_{\mathrm{load}}$ 是否严格小于直接在 GPU 上重新执行一次 Prefill 的计算耗时 $T_{\mathrm{recomp}}$**！让我们用 `Llama-3-70B`（单词元 $320\,\mathrm{KiB}$）与 `DeepSeek-V3`（MLA 单词元 $70{,}272\,\mathrm{B}$）在 $S = 4{,}096$ 词元长度下算一笔极其硬核的 `[解析估算]` 账本（源自 `scripts/m5_production_sim.py`）：
 

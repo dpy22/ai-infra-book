@@ -3,7 +3,10 @@
 > 一本面向零基础自学者与系统工程师的开源中文教材。从真实推理困惑与物理直觉出发，借助小尺度数值微例、纯 Python 离散仿真与工业实测证据，贯通大模型推理从单卡请求生命周期到大规模生产集群的全栈工程链条。
 
 - **在线阅读（GitHub Pages / VitePress）**：<https://dpy22.github.io/ai-infra-book/>
-- **配套教学脚本与 PDF 构建**：本仓库内置全书 17 份纯 Python 仿真/验证/SVG 绘图脚本与 XeLaTeX PDF 构建工具，可在个人电脑直接复现正文中的数值账本与架构插图。
+- **PDF 电子书与印刷版下载（GitHub Releases）**：
+  - [电子阅读版 PDF（A4 单面均衡版，推荐屏幕阅读与直接打印）](https://github.com/dpy22/ai-infra-book/releases/latest/download/ai-infra-book.pdf)
+  - [双面装订印刷版 PDF（A4 镜像页边距 + 版权扉页）](https://github.com/dpy22/ai-infra-book/releases/latest/download/ai-infra-book-print.pdf)
+- **配套教学脚本与 PDF 构建**：本仓库内置全书纯 Python 仿真/验证/SVG 绘图脚本与 XeLaTeX 传统黑白印刷 PDF 构建工具，可在个人电脑直接复现正文中的数值账本与全部 47 幅矢量插图。
 
 ---
 
@@ -33,7 +36,7 @@
 | 第二篇：量化与投机采样 | `scripts/m3_quant_spec_sim.py`、`scripts/quant_micro_bench.py`、`scripts/mla_absorption_sim.py` | W4A16 分组量化、AWQ 显著通道缩放、投机采样期望与 MLA 矩阵吸收 |
 | 第三篇：分布式与并行架构 | `scripts/tp_toy_demo.py`、`scripts/moe_ep_sim.py`、`scripts/pd_pp_sim.py`、`scripts/m4_distributed_sim.py` | Megatron 列/行切分恒等式、MoE All-to-All、PD 分离与 PP 气泡曲线 |
 | 第四篇：生产服务仿真 | `scripts/m5_production_sim.py` | 泊松排队尾延迟、Goodput 帕累托曲线与全生命周期成本核算 |
-| 教材校验、配图与建站 | `scripts/validate_book.py`、`scripts/generate_m1_figures.py`–`m5`、`scripts/build_vitepress_docs.py`、`scripts/build_book_pdf.py` | 全书结构与文风检查、29 幅 SVG 矢量图生成、VitePress 站点转换与 PDF 编译 |
+| 教材校验、配图与建站 | `scripts/validate_book.py`、`scripts/generate_m1_figures.py`–`m5`、`scripts/generate_arch_figures.py`、`scripts/build_vitepress_docs.py`、`scripts/build_book_pdf.py` | 全书结构与文风检查、47 幅 SVG 矢量图生成、VitePress 站点转换与传统黑白印刷 PDF 编译 |
 
 ---
 
@@ -76,8 +79,9 @@ npm install
 make web-build
 make web-preview
 
-# 3. 编译全书印刷级中文 PDF（需 XeLaTeX / TeX Live 与 Inkscape）
+# 3. 编译出版级中文印刷 PDF（需 XeLaTeX / TeX Live 与 Inkscape）
 make book-pdf
+# 或生成双面装订印刷版：python3 scripts/build_book_pdf.py --mode print --output dist/ai-infra-book-print.pdf
 ```
 
 ## GitHub Pages 自动发布

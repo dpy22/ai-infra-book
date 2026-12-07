@@ -18,17 +18,7 @@
 
 在传统软件工程中，我们已经习惯了经典的请求—响应模型：浏览器发出一次 HTTP 请求，后端查一次数据库、拼好 JSON，然后把完整结果一次性写回网络。大语言模型推理服务的生命周期却截然不同。当客户端发出一段提问后，请求在推理服务端内部依次经过四个紧密衔接的关键站点，如 @fig-request-lifecycle 所示。
 
-```{mermaid}
-%%| label: fig-request-lifecycle
-%%| fig-cap: "一个大语言模型推理请求在服务端的四站生命周期"
-flowchart LR
-    A["1. 文本输入<br/>Prompt 字符串"] --> B["2. 分词器 (Tokenizer)<br/>切分为 Token ID 序列"]
-    B --> C["3. 调度与引擎队列<br/>等待分配显存与批次槽位"]
-    C --> D["4. GPU 预填充 (Prefill)<br/>一次性读入全部输入并生成第 1 个词"]
-    D --> E["5. GPU 逐字解码 (Decode)<br/>循环预测下一个词并流式推回"]
-    E -->|未遇到终止符| E
-    E -->|遇到 EOS 或达上限| F["6. 逆分词与释放<br/>回收缓存，请求结束"]
-```
+![一个大语言模型推理请求在服务端的四站生命周期](../assets/figures/ch01-request-lifecycle.svg){#fig-request-lifecycle}
 
 这趟旅程始于**接入与分词编码（API Gateway & Tokenization）**。用户的 HTTP 请求率先抵达推理服务器（例如 vLLM 或 SGLang 的接口层），但神经网络内部只认识浮点张量与整数编号，不认识汉字、英文字母或标点符号。因此，请求必须先在 CPU 上经过分词器（Tokenizer）处理，按预先训练好的规则把人类可读的字符串切分成一串离散整数，称为**词元编号（Token ID）**。
 

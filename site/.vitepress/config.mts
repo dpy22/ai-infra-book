@@ -36,6 +36,7 @@ export default defineConfig({
       { text: '第 1 章', link: '/chapters/01-tour-of-inference' },
       { text: 'Mini-vLLM', link: '/chapters/13-mini-vllm-capstone' },
       { text: '术语与附录', link: '/appendices/a-notation' },
+      { text: '下载 PDF', link: 'https://github.com/dpy22/ai-infra-book/releases/latest/download/ai-infra-book.pdf' },
     ],
     sidebar,
     outline: {

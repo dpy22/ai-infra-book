@@ -32,21 +32,7 @@ $$ {#eq-ch17-moe-layer}
 
 整个包含共享专家旁路、轻量路由器以及后文专家并行（EP）双次 `All-to-All` 的数据流如 @fig-ch17-moe-routing 所示。
 
-```{mermaid}
-%%| label: fig-ch17-moe-routing
-%%| fig-cap: "细粒度 MoE 架构的数据流：共享专家旁路、路由器 Top-K 分发与专家并行（EP）双次 All-to-All"
-flowchart LR
-    X["隐层特征 x<br/>(来自 Attention + RMSNorm)"] --> SE["共享专家 Shared Expert(s)<br/>(常驻激活，承接通用知识)"]
-    X --> RT["轻量路由器 Router<br/>z = x W_router → Top-K"]
-    RT -->|"门控权重 g_i"| DISP["Dispatch All-to-All<br/>(跨卡将 Token 送往目标专家)"]
-    DISP --> E0["GPU 0 本地专家组<br/>Grouped GEMM"]
-    DISP --> E1["GPU 1 本地专家组<br/>Grouped GEMM"]
-    E0 --> COMB["Combine All-to-All<br/>(原路归位并按 g_i 加权求和)"]
-    E1 --> COMB
-    X --> ADD["残差相加输出 y"]
-    SE --> ADD
-    COMB --> ADD
-```
+![细粒度 MoE 架构的数据流：共享专家旁路、路由器 Top-K 分发与专家并行（EP）双次 All-to-All](../assets/figures/ch17-moe-routing.svg){#fig-ch17-moe-routing}
 
 从工业演进轨迹看，MoE 正迅速从“少量粗粒度大专家”转向“海量细粒度小专家 + 共享专家”。如 @tbl-ch17-models 所示，单步激活比例从 Mixtral-8x7B 的 $2/8$（$25.0\%$）一路压降至 DeepSeek-V3 的 $8/256$（仅 **$3.12\%$**）；在总参数与激活算力受控的前提下，极细粒度的专家拆分让组合表达空间膨胀至惊人的 $\binom{256}{8} \approx 4.0 \times 10^{14}$ 种专家组合！
 

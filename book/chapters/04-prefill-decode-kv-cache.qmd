@@ -89,28 +89,7 @@ $$ {#eq-ch04-causal-invariance}
 
 有了 KV Cache 之后，Prefill 与 Decode 在每一层注意力模块里的读写模式就呈现出如 @fig-ch04-kv-flow 所示的鲜明分工。在 Prefill 阶段，系统一次性并行算出全部 $S$ 个输入词元的 $Q_{1:S}, K_{1:S}, V_{1:S}$，算完内部下三角自注意力后，顺手把 $K_{1:S}$ 和 $V_{1:S}$ 写入显存中的 KV Cache。到了第 $t$ 步 Decode 时，网络只把最新生成的 1 个词元送进线性层，只算出这一步的单个查询向量 $\mathbf{q}_t$、单个键向量 $\mathbf{k}_t$ 与单个值向量 $\mathbf{v}_t$；随后将 $(\mathbf{k}_t, \mathbf{v}_t)$ 追加到显存缓存池末尾，拼成完整的历史张量 $K_{1:t}, V_{1:t}$，最后仅用单向量 $\mathbf{q}_t$ 与历史 $K_{1:t}, V_{1:t}$ 做一次向量—矩阵注意力计算即可。
 
-```{mermaid}
-%%| label: fig-ch04-kv-flow
-%%| fig-cap: "Prefill 阶段并行写入与 Decode 阶段增量追加读取 KV Cache 的数据流对比"
-flowchart TB
-    subgraph PF["Prefill 阶段（并行处理 S 个 Prompt 词元）"]
-        direction LR
-        P_IN["输入矩阵 X<br/>[S, d]"] --> P_QKV["并行 QKV 投影 + RoPE<br/>Q:[S, H_Q, d_h]<br/>K,V:[S, H_KV, d_h]"]
-        P_QKV --> P_ATTN["因果矩阵自注意力<br/>(GEMM 算力受限)"]
-    end
-
-    CACHE[("显存 KV Cache 池<br/>每层持久化存 K, V<br/>[S_ctx, H_KV, d_h]")]
-    P_QKV ==>|"一次性写入初始历史"| CACHE
-
-    subgraph DC["Decode 阶段第 t 步（仅处理 1 个新生成词元）"]
-        direction LR
-        D_IN["最新词元 x_t<br/>[1, d]"] --> D_QKV["单步 QKV 投影 + RoPE<br/>q_t, k_t, v_t (各 1 行)"]
-        D_QKV --> D_ATTN["单步解码注意力<br/>q_t · K₁:tᵀ → 加权 V₁:t<br/>(GEMV 访存受限)"]
-    end
-
-    D_QKV ==>|"追加写入 (k_t, v_t)"| CACHE
-    CACHE ==>|"全量读取历史 K₁:t, V₁:t"| D_ATTN
-```
+![Prefill 阶段并行写入与 Decode 阶段增量追加读取 KV Cache 的数据流对比](../assets/figures/ch04-kv-flow.svg){#fig-ch04-kv-flow}
 
 这笔“空间换时间”的交易在计算量上带来了天壤之别的收益。假设不保存 KV Cache，每次生成第 $t$ 个词都要把前 $t$ 个词全量重算一遍，生成 $T$ 个词的线性投影总计算量将从 $O(T)$ 恶化为 $\sum_{t=1}^{T} O(t) = O(T^2)$，注意力总计算量更会恶化至 $\sum_{t=1}^{T} O(t^2) = O(T^3)$！启用 KV Cache 后，生成 $T$ 个词的线性投影总量被压回严谨的 $O(T)$（每步仅算 1 个词），注意力总量则压回 $O(T^2)$（每步仅需 $O(t)$ 次点积），彻底消除了重复计算。
 

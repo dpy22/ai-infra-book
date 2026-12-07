@@ -38,23 +38,7 @@ $$
 
 在第 @sec-ch16 章中，我们已经为了化解算力密集与访存密集的冲突，将推理集群拆分为独立的 Prefill 节点池与 Decode 节点池（PD 解耦）。面对多模态视觉负载的闯入，最顺理成章、也最具威力的架构演化，便是把视觉编码器从 Prefill 节点中**再次剥离出来**，构成完整的 **Encode-Prefill-Decode（EPD）三段式物理解耦架构**，如 @fig-ch21-epd-arch 所示。
 
-```{mermaid}
-%%| label: fig-ch21-epd-arch
-%%| fig-cap: "多模态推理的 Encode-Prefill-Decode（EPD）三段式解耦与图像内容哈希前缀缓存数据流"
-flowchart LR
-    Req["多模态用户请求<br/>(文本 + 高清图像)"] --> Router["多模态网关<br/>(计算图像 SHA-256 哈希)"]
-    Router --> CacheCheck{"图像 Embedding<br/>前缀缓存命中？"}
-
-    CacheCheck -->|"未命中 (冷图像)"| EPool["Encode 节点池 (E)<br/>CPU 解码 + 轻量单卡 ViT + Projector"]
-    EPool -->|"写入缓存"| EmbStore["视觉特征缓存池<br/>(Embedding / KV 哈希索引)"]
-    EPool -->|"仅传输 ~35 MiB<br/>视觉 Embedding"| PPool["Prefill 节点池 (P)<br/>拼接文本+视觉向量算初始 KV"]
-
-    CacheCheck -->|"命中 (多轮追问复用)"| EmbStore
-    EmbStore -->|"零 ViT 重算直传"| PPool
-
-    PPool -->|"RDMA 逐层迁移<br/>完整 KV Cache"| DPool["Decode 节点池 (D)<br/>高并发纯净逐字生成"]
-    DPool --> Client["流式返回客户端<br/>(零 ViT ITL 毛刺)"]
-```
+![多模态推理的 Encode-Prefill-Decode（EPD）三段式解耦与图像内容哈希前缀缓存数据流](../assets/figures/ch21-epd-arch.svg){#fig-ch21-epd-arch}
 
 观察 @fig-ch21-epd-arch 中这条数据流的带宽与算力账本，你会立刻赞叹 EPD 拆分的性价比为何如此之高。试算一下 Encode 节点传给 Prefill 节点的中间载荷体积：刚才那 $4$ 张高清截图产出 $5{,}120$ 个视觉词元，即便对接 `Qwen2.5-7B`（$d_{\mathrm{model}} = 3{,}584$，FP16 每元素 $2\,\mathrm{B}$），完整视觉嵌入张量总大小也仅为：
 

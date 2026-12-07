@@ -75,7 +75,10 @@ $$ {#eq-ch14-ring-ar}
 在**列切分**中，我们将权重矩阵 $W$ 沿着输出特征维度垂直切分为 $N$ 块互不重叠的子矩阵 $W = [W_1 \mid W_2 \mid \dots \mid W_N]$，每块形状为 $d_{\mathrm{in}} \times (d_{\mathrm{out}} / N)$。所有 GPU 都持有相同的完整输入 $X$，GPU $i$ 在本地闭门计算 $Y_i = X W_i \in \mathbb{R}^{B \times (d_{\mathrm{out}} / N)}$。由分块矩阵乘法规则直接可得：
 
 $$
-Y = X W = X \begin{bmatrix} W_1 & W_2 & \dots & W_N \end{bmatrix} = \begin{bmatrix} X W_1 & X W_2 & \dots & X W_N \end{bmatrix} = \begin{bmatrix} Y_1 & Y_2 & \dots & Y_N \end{bmatrix}
+\begin{aligned}
+Y = X W &= X \begin{bmatrix} W_1 & W_2 & \dots & W_N \end{bmatrix} \\
+&= \begin{bmatrix} X W_1 & X W_2 & \dots & X W_N \end{bmatrix} = \begin{bmatrix} Y_1 & Y_2 & \dots & Y_N \end{bmatrix}
+\end{aligned}
 $$ {#eq-ch14-col-parallel}
 
 列切分最大的美妙之处在于**前向计算过程严格零通信**：每张卡只需闷头算完自己那 $1/N$ 列输出即可；如果下游算子确实需要完整的 $Y$，才需要追加一次 `All-Gather` 把碎片拼合起来。
@@ -102,20 +105,7 @@ $$ {#eq-ch14-swiglu-tp}
 
 完全相同的对消哲学无缝复刻到了多头注意力（MHA / GQA）模块中。由于多头注意力的 $H_Q$ 个头在打分与加权聚合阶段彼此完全独立，只需把 $W_Q, W_K, W_V$ 按头维度执行**列切分**，让每张 GPU 独占 $H_Q / N$ 个注意力头；于是本地 QKV 投影、RoPE 旋转、FlashAttention 打分与加权求和全都在各卡内部闭门完成，跨卡通信量严格为零！直到最后的输出投影 $W_O$ 采用**行切分**，将各卡本地拼好的多头特征乘以对应的行分片 $W_{O, i}$，并在模块出口执行唯一一次 `All-Reduce` 求和即可还原完整的注意力层输出（如 @fig-ch14-megatron-cancel 所示）。
 
-```{mermaid}
-%%| label: fig-ch14-megatron-cancel
-%%| fig-cap: "Megatron-LM 列切分与行切分对消数据流：SwiGLU 与多头注意力均在出口仅发生 1 次 All-Reduce"
-flowchart LR
-    X["输入隐藏状态 X<br/>(各卡持有完整副本)"] --> COL0["GPU 0 列切分<br/>W_gate0, W_up0 (或 QKV0)"]
-    X --> COL1["GPU 1 列切分<br/>W_gate1, W_up1 (或 QKV1)"]
-    COL0 --> ACT0["本地逐元素激活 / 本地多头 Attention<br/>(跨卡通信 = 0)"]
-    COL1 --> ACT1["本地逐元素激活 / 本地多头 Attention<br/>(跨卡通信 = 0)"]
-    ACT0 --> ROW0["GPU 0 行切分<br/>W_down0 (或 W_O0) → 部分和 O0"]
-    ACT1 --> ROW1["GPU 1 行切分<br/>W_down1 (或 W_O1) → 部分和 O1"]
-    ROW0 --> AR["All-Reduce (Sum)<br/>O0 + O1"]
-    ROW1 --> AR
-    AR --> Y["完整输出 Y<br/>(残差相加与 RMSNorm 各卡本地完成)"]
-```
+![Megatron-LM 列切分与行切分对消数据流：SwiGLU 与多头注意力均在出口仅发生 1 次 All-Reduce](../assets/figures/ch14-megatron-cancel.svg){#fig-ch14-megatron-cancel}
 
 ::: {.callout-important title="工程要点：标准 Transformer 的每层两次 All-Reduce 定律"}
 在任意一个标准稠密 Transformer 层中，注意力模块在 $W_O$ 出口发生且仅发生 **1 次 `All-Reduce`**，前馈网络模块在 $W_{\mathrm{down}}$ 出口发生且仅发生 **1 次 `All-Reduce`**；每次规约后各卡都拿到了完全一致的全局隐藏状态，因此残差连接与 RMSNorm 可在本地镜像完成，无需额外同步。结论：**无论张量并行度 $\mathrm{TP}$ 设为 $2, 4$ 还是 $8$，每层前向传播严格发生 2 次 `All-Reduce`**——对 $80$ 层的 `Llama-3-70B` 而言，每生成一个词元都必须依次穿透整整 **$160$ 次** 跨卡同步！

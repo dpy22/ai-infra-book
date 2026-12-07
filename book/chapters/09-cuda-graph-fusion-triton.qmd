@@ -82,29 +82,7 @@ CUDA Graph 帮我们消除了内核与内核之间的 **CPU 派发空隙**，但
 
 @fig-ch09-fusion-hbm 直观对比了大语言模型中最经典的两组融合——**`Add + RMSNorm` 融合** 与 **`SiLU * Gate` 融合**——在融合前后对片外 HBM 读写次数的截然差异。
 
-```{mermaid}
-%%| label: fig-ch09-fusion-hbm
-%%| fig-cap: "Add + RMSNorm 与 SiLU * Gate 算子融合前后的片外 HBM 读写路径对比"
-flowchart TB
-    subgraph UNF["融合前：独立内核（中间张量反复落地 HBM）"]
-        direction LR
-        U1["HBM 读 X, R<br/>(2Md)"] --> K1["核 1：Add<br/>Y = X + R"]
-        K1 -->|"写回 HBM (1Md)"| H1[("HBM 中间张量 Y")]
-        H1 -->|"再次读出 HBM (1Md)"| K2["核 2：RMSNorm<br/>Z = RMSNorm(Y)·γ"]
-        K2 -->|"写回 HBM (1Md)"| U2["输出 Z（共 5Md + d 访存）"]
-    end
-
-    subgraph FUS["融合后：单核原地流式闭环（零中间落盘）"]
-        direction LR
-        F1["HBM 读 X, R, γ<br/>(2Md + d)"] --> KF["融合核：Fused Add+RMSNorm<br/>寄存器内算 Y = X + R<br/>原地规约均值与归一化 Z"]
-        KF -->|"一次写出 Y 与 Z (2Md)"| F2["输出 Y, Z（仅 4Md + d 访存；<br/>若不留 Y 仅 3Md + d）"]
-    end
-
-    subgraph SG["SwiGLU 激活融合对比（作用于超宽 d_ffn 维）"]
-        direction LR
-        S1["独立 2 核：SiLU(2Md_ffn) + Mul(3Md_ffn)<br/>合计 5 M d_ffn b 字节"] -.->|"融合为单核 FusedSiLUMul<br/>读 G, U → 寄存器算 SiLU(G)·U → 写 H"| S2["融合 1 核：仅 3 M d_ffn b 字节<br/>直省 40.0% 带宽（1.67× 提速）"]
-    end
-```
+![Add + RMSNorm 与 SiLU * Gate 算子融合前后的片外 HBM 读写路径对比](../assets/figures/ch09-fusion-hbm.svg){#fig-ch09-fusion-hbm}
 
 ::: {.callout-note title="动手算一算：Add + RMSNorm 与 SiLU * Gate 融合到底能省多少 HBM 带宽？"}
 以 `Llama-3-70B`（$d = 8{,}192$，$d_{\mathrm{ffn}} = 28{,}672$）在一次 $M = 64$ 词元的批量推理中采用 FP16（$b = 2\,\mathrm{B}$）为例，逐字节核对两套融合账本（单个 $[64, 8192]$ FP16 张量恰好为 $1.00\,\mathrm{MiB}$，单个 $[64, 28672]$ 张量恰好为 $3.50\,\mathrm{MiB}$）：

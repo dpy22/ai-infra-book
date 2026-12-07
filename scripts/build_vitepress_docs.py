@@ -739,12 +739,6 @@ def main() -> int:
     for svg in svg_files:
         shutil.copy2(svg, public_figures / svg.name)
 
-    mermaid_bundle = repo_root / "node_modules" / "mermaid" / "dist" / "mermaid.min.js"
-    if mermaid_bundle.is_file():
-        vendor_dir = site_dir / "public" / "vendor"
-        vendor_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(mermaid_bundle, vendor_dir / "mermaid.min.js")
-
     # Pass 1: build global cross-reference index
     targets: dict[str, TargetInfo] = {}
     doc_specs: list[tuple[str, str | None, bool]] = []

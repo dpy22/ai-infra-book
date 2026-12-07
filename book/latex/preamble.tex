@@ -1,4 +1,4 @@
-% 出版级中文印刷 PDF 导言区配置 (ctexbook + XeLaTeX)
+% 传统黑白印刷级中文教材导言区配置 (ctexbook + XeLaTeX)
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs}
 \usepackage{array}
@@ -7,16 +7,31 @@
 \usepackage{tcolorbox}
 \tcbuselibrary{skins,breakable}
 
-% 学术蓝与印刷灰度兼容色调（与 SVG 矢量图编辑色板保持统一）
-\definecolor{techblue}{HTML}{234E85}
-\definecolor{techbluelight}{HTML}{EEF4FA}
-\definecolor{bordergray}{HTML}{D8D4CA}
-\definecolor{boxbg}{HTML}{FAF9F5}
+% 传统黑白印刷单色阶梯色板（保持纯黑锐利正文与灰度层次，兼容黑白激光/胶片印刷）
+\definecolor{inkblack}{HTML}{111111}
+\definecolor{inkdark}{HTML}{2B2B2B}
+\definecolor{inkmuted}{HTML}{555555}
+\definecolor{rulegray}{HTML}{B0B0B0}
+\definecolor{ruledark}{HTML}{4A4A4A}
+\definecolor{papertint}{HTML}{F7F7F7}
+\definecolor{headertint}{HTML}{EFEFEF}
+\definecolor{codebg}{HTML}{F8F8F8}
 
-% 排版行距与段落留白
-\linespread{1.32}
-\setlength{\parskip}{0.42em}
+% 兼容别名（避免 Quarto 默认模板或历史引用失配）
+\colorlet{techblue}{inkblack}
+\colorlet{techbluelight}{papertint}
+\colorlet{bordergray}{rulegray}
+\colorlet{boxbg}{codebg}
+
+% 排版行距、段落留白与孤寡行抑制
+\linespread{1.36}
+\setlength{\parskip}{0.38em}
 \raggedbottom
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\tolerance=1500
+\emergencystretch=2.5em
 
 % 允许长公式在多页间自然分页，防止大片空白
 \allowdisplaybreaks[3]
@@ -25,15 +40,50 @@
 \AtBeginEnvironment{tabular}{\small}
 \AtBeginEnvironment{longtable}{\small}
 
-% 章节页眉页脚
+% 篇、章、附录编号格式（消除“第一部分 第一篇”双重编号）
+\ctexset{
+  part = {
+    name = {第,篇},
+    number = {\chinese{part}},
+    format = \centering\Huge\bfseries\color{inkblack},
+  },
+  chapter = {
+    name = {第,章},
+    number = {\arabic{chapter}},
+    format = \Large\bfseries\color{inkblack},
+    beforeskip = 1.6em,
+    afterskip = 1.2em,
+  },
+  section = {
+    format = \large\bfseries\color{inkblack},
+    beforeskip = 1.2em,
+    afterskip = 0.6em,
+  },
+  subsection = {
+    format = \normalsize\bfseries\color{inkdark},
+    beforeskip = 0.9em,
+    afterskip = 0.4em,
+  },
+}
+
+% 页眉页脚（自适应单面/双面版式，且与正文版心宽度严格对齐）
+\setlength{\headwidth}{\textwidth}
+\AtBeginDocument{\setlength{\headwidth}{\textwidth}}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[LE]{\small\leftmark}
-\fancyhead[RO]{\small\rightmark}
-\fancyfoot[C]{\small\thepage}
+\makeatletter
+\if@twoside
+  \fancyhead[LE]{\footnotesize\color{inkmuted}\nouppercase{\leftmark}}
+  \fancyhead[RO]{\footnotesize\color{inkmuted}\nouppercase{\rightmark}}
+\else
+  \fancyhead[L]{\footnotesize\color{inkmuted}\nouppercase{\leftmark}}
+\fi
+\makeatother
+\fancyfoot[C]{\small\color{inkdark}\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegray}\leaders\hrule height \headrulewidth\hfill}}
 \fancypagestyle{plain}{
   \fancyhf{}
   \renewcommand{\headrulewidth}{0pt}
-  \fancyfoot[C]{\small\thepage}
+  \fancyfoot[C]{\small\color{inkdark}\thepage}
 }
