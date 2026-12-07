@@ -13,8 +13,8 @@ const sidebar = fs.existsSync(sidebarPath)
 export default defineConfig({
   base: '/ai-infra-book/',
   lang: 'zh-CN',
-  title: '大模型推理系统',
-  titleTemplate: ':title · 大模型推理系统',
+  title: '大模型推理系统：从第一性原理到大规模工程实践',
+  titleTemplate: ':title · 大模型推理系统：从第一性原理到大规模工程实践',
   description: '《大模型推理系统：从第一性原理到大规模工程实践》开源中文教材',
   cleanUrls: true,
   lastUpdated: true,

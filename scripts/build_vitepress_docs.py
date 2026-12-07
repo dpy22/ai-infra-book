@@ -632,33 +632,33 @@ def estimate_reading_stats(qmd_text: str) -> tuple[int, int]:
 
 SIDEBAR_TITLES: dict[str, str] = {
     "01-tour-of-inference.qmd": "请求的一生",
-    "02-transformer-anatomy.qmd": "Transformer 与解码采样",
+    "02-transformer-anatomy.qmd": "Transformer 与采样",
     "03-gpu-and-roofline.qmd": "GPU 硬件与 Roofline",
-    "04-prefill-decode-kv-cache.qmd": "Prefill/Decode 与 KV Cache",
-    "05-memory-accounting-and-batching.qmd": "显存全景账本与容量规划",
+    "04-prefill-decode-kv-cache.qmd": "Prefill/Decode 与 KV",
+    "05-memory-accounting-and-batching.qmd": "显存账本与容量规划",
     "06-continuous-batching.qmd": "连续批处理与分块预填充",
     "07-paged-attention-prefix-cache.qmd": "PagedAttention 与前缀缓存",
-    "08-flash-attention-decoding.qmd": "FlashAttention 与 Decoding",
+    "08-flash-attention-decoding.qmd": "FlashAttention 与解码",
     "09-cuda-graph-fusion-triton.qmd": "CUDA Graph 与算子融合",
     "10-weight-quantization-w4a16.qmd": "W4A16 量化与 GPTQ/AWQ",
-    "11-low-precision-compute-fp8-kv.qmd": "FP8 算力、KV 量化与 FP4",
+    "11-low-precision-compute-fp8-kv.qmd": "FP8、KV 量化与 FP4",
     "12-speculative-decoding.qmd": "投机采样与树状验证",
     "13-mini-vllm-capstone.qmd": "Mini-vLLM 引擎实战",
     "14-collective-comm-and-tp.qmd": "集合通信与张量并行",
     "15-pipeline-parallelism.qmd": "流水线并行与气泡消除",
-    "16-pd-disaggregation.qmd": "Prefill-Decode 物理解耦",
-    "17-moe-and-expert-parallelism.qmd": "MoE 与专家并行（EP）",
-    "18-mla-and-kv-compression.qmd": "DeepSeek MLA 极限压缩",
-    "19-context-parallelism-ring.qmd": "Context Parallelism 与 Ring",
+    "16-pd-disaggregation.qmd": "Prefill-Decode 解耦",
+    "17-moe-and-expert-parallelism.qmd": "MoE 与专家并行",
+    "18-mla-and-kv-compression.qmd": "DeepSeek MLA 压缩",
+    "19-context-parallelism-ring.qmd": "CP 与 Ring Attention",
     "20-structured-decoding-fsm.qmd": "XGrammar 与约束解码",
     "21-vlm-and-long-cot.qmd": "多模态与长思维链调度",
-    "22-cluster-routing-kv-pool.qmd": "KV-Aware 路由与分级缓存",
-    "23-profiling-sla-goodput.qmd": "Profiling、SLA 与成本核算",
+    "22-cluster-routing-kv-pool.qmd": "KV-Aware 路由与缓存",
+    "23-profiling-sla-goodput.qmd": "Profiling、SLA 与成本",
     "24-serving-engines-panorama.qmd": "主流推理引擎全景对比",
-    "a-notation.qmd": "符号表、单位与标本模型",
-    "b-reproducibility.qmd": "仿真、教学脚本与可复现说明",
-    "c-exercise-hints.qmd": "课后习题提示与关键解答",
-    "d-glossary.qmd": "中英文术语对照索引",
+    "a-notation.qmd": "符号与标本模型",
+    "b-reproducibility.qmd": "仿真与复现说明",
+    "c-exercise-hints.qmd": "习题提示与解答",
+    "d-glossary.qmd": "中英文术语索引",
 }
 
 
@@ -701,99 +701,16 @@ def build_home_index(
     targets: dict[str, TargetInfo],
     bib_entries: dict[str, BibEntry],
 ) -> str:
-    """Create a calm, editorial VitePress landing page for the book."""
+    """Create a calm, unified-width VitePress landing page for the book."""
     del manifest, index_qmd_text, targets, bib_entries
     return """---
-layout: home
-
-hero:
-  name: "大模型推理系统"
-  text: "从第一性原理到大规模工程实践"
-  tagline: "四篇 24 章 · 29 幅矢量图表 · 17 份纯 Python 可复现脚本。从单条请求生命周期讲起，打通单卡极限调度、分布式并行与大规模生产集群。"
-  actions:
-    - theme: brand
-      text: 开始阅读 · 前言
-      link: /preface
-    - theme: alt
-      text: 第 1 章：请求的一生
-      link: /chapters/01-tour-of-inference
-    - theme: alt
-      text: Mini-vLLM 实战
-      link: /chapters/13-mini-vllm-capstone
-
-features:
-  - title: 第一篇 · 建立物理直觉
-    details: 请求的一生、Transformer 计算与采样、GPU Roofline 屋顶线、KV Cache 二象性与单卡显存账本（第 1–5 章）。
-    link: /chapters/01-tour-of-inference
-  - title: 第二篇 · 压榨单卡极限
-    details: 连续批处理、PagedAttention、FlashDecoding、CUDA Graph、W4A16/FP8 量化、投机采样与 Mini-vLLM（第 6–13 章）。
-    link: /chapters/06-continuous-batching
-  - title: 第三篇 · 分布式与超大规模
-    details: 集合通信与 TP/SP、PP 气泡理论、PD 物理解耦、MoE 专家并行、DeepSeek MLA 与 Ring Attention（第 14–19 章）。
-    link: /chapters/14-collective-comm-and-tp
-  - title: 第四篇 · 走向生产工程
-    details: XGrammar 约束解码、VLM 与长思维链（CoT）、KV-Aware 集群路由、Profiling 与四大引擎全景横评（第 20–24 章）。
-    link: /chapters/20-structured-decoding-fsm
+layout: page
+title: 大模型推理系统：从第一性原理到大规模工程实践
+titleTemplate: false
+sidebar: false
 ---
 
-<div class="home-editorial">
-
-## 按你的背景选择阅读路径
-
-<div class="home-path-grid">
-  <a class="home-path-card" href="/ai-infra-book/preface">
-    <div class="home-path-kicker">零基础 / 后端与全栈工程师</div>
-    <div class="home-path-title">从第 1 章起循序建立系统地图</div>
-    <p class="home-path-desc">无需事先学过 CUDA 或分布式训练。先读前言与第 1–5 章建立算力、带宽与显存账本直觉，再随小尺度算例推演完整服务架构。</p>
-    <span class="home-path-link">从前言与第 1 章开始 →</span>
-  </a>
-  <a class="home-path-card" href="/ai-infra-book/chapters/03-gpu-and-roofline">
-    <div class="home-path-kicker">算法 / 模型研发背景</div>
-    <div class="home-path-title">补齐硬件边界与系统工程视角</div>
-    <p class="home-path-desc">快速略过前两章计算图温习，直入第 3–5 章 Roofline 与显存规划，重点精读第二篇单卡调度量化与第三篇分布式架构。</p>
-    <span class="home-path-link">直达第 3 章硬件模型 →</span>
-  </a>
-  <a class="home-path-card" href="/ai-infra-book/appendices/a-notation">
-    <div class="home-path-kicker">AI Infra 一线实践者</div>
-    <div class="home-path-title">按生产痛点直查公式与基准对照</div>
-    <p class="home-path-desc">从附录 A 速查全书三大贯通标本模型（0.5B / 70B / 671B）口径，直接定位到 PD 解耦、MLA 吸收、前缀路由与 Profiling 排障章节。</p>
-    <span class="home-path-link">查看附录 A 速查表 →</span>
-  </a>
-</div>
-
-## 全书篇章结构
-
-| 篇次 | 章节范围 | 核心脉络与关键机制 | 入口 |
-| :--- | :--- | :--- | :--- |
-| **第一篇** | 第 01–05 章 | 请求生命周期、Transformer 与采样、GPU 与 Roofline、Prefill/Decode 与 KV Cache、显存账本 | [进入第一篇](/chapters/01-tour-of-inference) |
-| **第二篇** | 第 06–13 章 | 连续批处理、PagedAttention 与前缀缓存、FlashDecoding、CUDA Graph、W4A16/FP8、投机采样、Mini-vLLM | [进入第二篇](/chapters/06-continuous-batching) |
-| **第三篇** | 第 14–19 章 | 集合通信与 TP/SP、流水线并行 PP、PD 解耦、MoE 与专家并行、DeepSeek MLA、Ring Attention | [进入第三篇](/chapters/14-collective-comm-and-tp) |
-| **第四篇** | 第 20–24 章 | XGrammar 约束解码、VLM 与长思维链、KV-Aware 集群路由、Profiling/Goodput、四大引擎全景 | [进入第四篇](/chapters/20-structured-decoding-fsm) |
-| **附录** | 附录 A–D | 符号表与标本模型、纯 Python 仿真脚本说明、全书 24 章习题解答、中英文术语索引 | [查阅附录 A](/appendices/a-notation) |
-
-## 证据严谨性与可复现承诺
-
-全书正文中出现的所有定量数字与对比表，均明确标注四类证据级别之一——<span class="evidence-tag">真实 GPU 实测</span>、<span class="evidence-tag">数值验证</span>、<span class="evidence-tag">离散仿真</span> 或 <span class="evidence-tag">解析估算</span>，不将理论推演混同于硬件实测。仓库 `scripts/` 目录内附 17 份纯 Python 仿真与验证脚本，可在个人电脑零 GPU 集群依赖直接复现全书数值推导与教学图表。
-
-## 版权许可与引用说明
-
-本书文字、原创 SVG 矢量配图与配套教学脚本采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)** 许可协议发布：个人学习、高校非商业课程与开源社区均可免费阅读与署名分享；**未经事先书面授权，禁止任何形式的商业使用**（详见仓库 `LICENSE` 与 `CITATION.cff`）。
-
-- **GB/T 7714**：`Peiyao Duan. 大模型推理系统：从第一性原理到大规模工程实践 [EB/OL]. (2026). https://dpy22.github.io/ai-infra-book/.`
-- **APA**：`Duan, P. (2026). LLM Inference Systems: From First Principles to Large-Scale Engineering Practice. https://dpy22.github.io/ai-infra-book/`
-
-```bibtex
-@book{duan2026llminferencesystems,
-  author    = {Peiyao Duan},
-  title     = {大模型推理系统：从第一性原理到大规模工程实践},
-  publisher = {GitHub Pages (Online Open Textbook)},
-  year      = {2026},
-  url       = {https://dpy22.github.io/ai-infra-book/},
-  note      = {Licensed under CC BY-NC-SA 4.0 (Non-Commercial)}
-}
-```
-
-</div>
+<HomePage />
 """
 
 
@@ -910,7 +827,7 @@ def main() -> int:
 
             raw_title = extract_doc_title(ch_raw, ch_rel)
             short_title = shorten_sidebar_title(ch_rel, raw_title)
-            part_items.append({"text": f"{chap_counter:02d}. {short_title}", "link": qmd_rel_to_route(ch_rel)})
+            part_items.append({"text": f"第 {chap_counter} 章 {short_title}", "link": qmd_rel_to_route(ch_rel)})
 
         sidebar.append({"text": part.title, "collapsed": True, "items": part_items})
 
@@ -940,7 +857,7 @@ def main() -> int:
 
         raw_title = extract_doc_title(app_raw, app_rel)
         short_title = shorten_sidebar_title(app_rel, raw_title, max_len=16)
-        app_items.append({"text": f"{code}. {short_title}", "link": qmd_rel_to_route(app_rel)})
+        app_items.append({"text": f"附录 {code} {short_title}", "link": qmd_rel_to_route(app_rel)})
 
     sidebar.append({"text": "附录", "collapsed": True, "items": app_items})
 

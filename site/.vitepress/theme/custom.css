@@ -20,7 +20,7 @@
     Consolas, monospace;
 
   --vp-layout-max-width: 1460px;
-  --vp-sidebar-width: 276px;
+  --vp-sidebar-width: 296px;
 }
 
 .dark {
@@ -524,118 +524,315 @@
   padding: 0.3rem 0;
 }
 
-/* Home editorial showcase (below Hero & Features) */
-.home-editorial {
-  max-width: 1104px;
-  margin: 3.2rem auto 4rem;
-  padding: 0 24px;
+/* ============================================================================
+   UNIFIED-WIDTH MODERN HOME PAGE (1080px grid alignment across all sections)
+   ============================================================================ */
+.home-shell {
+  width: 100%;
+  padding: 36px 0 56px;
 }
 
-.home-editorial h2 {
-  font-size: 1.5rem;
+.home-container {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 28px;
+  box-sizing: border-box;
+}
+
+.home-hero-card {
+  width: 100%;
+  padding: 40px 40px 36px;
+  border-radius: 16px;
+  border: 1px solid var(--vp-c-divider);
+  background:
+    radial-gradient(circle at 92% 12%, color-mix(in srgb, var(--vp-c-brand-1) 9%, transparent), transparent 46%),
+    var(--vp-c-bg-soft);
+  box-sizing: border-box;
+}
+
+.home-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  border: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 24%, transparent);
+  margin-bottom: 16px;
+}
+
+.home-hero-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 3.6vw, 2.55rem);
+  font-weight: 760;
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+  color: var(--vp-c-text-1);
+}
+
+.home-hero-subtitle {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(1.18rem, 2.2vw, 1.55rem);
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+  letter-spacing: -0.01em;
+}
+
+.home-hero-lead {
+  margin: 18px 0 26px;
+  max-width: 720px;
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--vp-c-text-2);
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 20px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+}
+
+.home-btn-primary {
+  color: #ffffff !important;
+  background: var(--vp-c-brand-1);
+  border: 1px solid var(--vp-c-brand-1);
+}
+
+.home-btn-primary:hover {
+  background: var(--vp-c-brand-2);
+  border-color: var(--vp-c-brand-2);
+  transform: translateY(-1px);
+}
+
+.dark .home-btn-primary {
+  color: #0b1220 !important;
+}
+
+.home-btn-secondary {
+  color: var(--vp-c-text-1) !important;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+}
+
+.home-btn-secondary:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1) !important;
+  transform: translateY(-1px);
+}
+
+.home-section {
+  width: 100%;
+  margin-top: 40px;
+}
+
+.home-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.home-section-title {
+  margin: 0;
+  font-size: 1.25rem;
   font-weight: 680;
-  margin: 3rem 0 1.25rem;
   letter-spacing: -0.01em;
   color: var(--vp-c-text-1);
 }
 
-.home-editorial p,
-.home-editorial li {
-  line-height: 1.8;
-  color: var(--vp-c-text-2);
+.home-section-meta {
+  font-size: 0.84rem;
+  color: var(--vp-c-text-3);
 }
 
-.home-path-grid {
+.home-grid-2 {
   display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.home-grid-3 {
+  display: grid;
+  width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
+}
+
+.home-appendix-grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
 }
 
 @media (max-width: 900px) {
-  .home-path-grid {
+  .home-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .home-appendix-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .home-container {
+    padding: 0 18px;
+  }
+  .home-hero-card {
+    padding: 26px 22px;
+  }
+  .home-grid-2,
+  .home-appendix-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.home-path-card {
+.home-card {
   display: flex;
   flex-direction: column;
-  padding: 22px;
+  padding: 22px 24px;
   border-radius: 12px;
   border: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg-soft);
   text-decoration: none !important;
-  transition: border-color 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;
 }
 
-.home-path-card:hover {
+.home-card:not(.home-card-static):hover {
   border-color: var(--vp-c-brand-1);
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.05);
 }
 
-.home-path-kicker {
+.home-card-badge {
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--vp-c-brand-1);
-  margin-bottom: 6px;
-}
-
-.home-path-title {
-  font-size: 1.06rem;
-  font-weight: 650;
-  color: var(--vp-c-text-1);
   margin-bottom: 8px;
 }
 
-.home-path-desc {
-  font-size: 0.9rem;
-  line-height: 1.68;
-  color: var(--vp-c-text-2);
+.home-card-title {
+  margin: 0 0 8px;
+  font-size: 1.06rem;
+  font-weight: 660;
+  line-height: 1.4;
+  color: var(--vp-c-text-1);
+}
+
+.home-card-desc {
   margin: 0 0 14px;
+  font-size: 0.9rem;
+  line-height: 1.72;
+  color: var(--vp-c-text-2);
   flex: 1;
 }
 
-.home-path-link {
+.home-card-link {
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--vp-c-brand-1);
 }
 
-.home-editorial table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.92rem;
-  margin-top: 0.75rem;
+.home-appendix-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg);
+  text-decoration: none !important;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
-.home-editorial th,
-.home-editorial td {
-  padding: 11px 14px;
-  border-top: 1px solid var(--vp-c-divider);
-  border-bottom: 1px solid var(--vp-c-divider);
-  text-align: left;
-}
-
-.home-editorial thead th {
+.home-appendix-card:hover {
+  border-color: var(--vp-c-brand-1);
   background: var(--vp-c-bg-soft);
-  font-weight: 650;
+}
+
+.home-appendix-code {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--vp-c-brand-1);
+}
+
+.home-appendix-title {
+  font-size: 0.9rem;
+  font-weight: 600;
   color: var(--vp-c-text-1);
 }
 
-.home-editorial pre {
-  padding: 16px 20px;
-  border-radius: 12px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-soft);
-  overflow-x: auto;
-  font-size: 0.88rem;
+.home-cite-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
 }
 
-/* Uniform 1px hairline border on Hero Feature cards */
-.VPFeature {
-  border: 1px solid var(--vp-c-divider) !important;
-  border-radius: 12px !important;
+.home-cite-lines code {
+  word-break: break-all;
+  font-size: 0.78rem;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+}
+
+.home-bib-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.home-copy-btn {
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.home-copy-btn:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.home-bib-pre {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg);
+  overflow-x: auto;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-1);
 }
 
 /* Bibliography list polish */
